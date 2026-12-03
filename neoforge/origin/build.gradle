@@ -23,6 +23,10 @@ group = mod_group_id
 
 repositories {
     mavenLocal()
+    // core 已从 GitHub Packages 迁到 Maven Central（io.github.17theword.queqiao:core），
+    // 迁移时删掉了 GitHub Packages 的仓库声明却没有补上 Central，
+    // 导致 CI 上只能查 mavenLocal（空）与 NeoForge 仓库，core 依赖必然解析失败。
+    mavenCentral()
 }
 
 base {
