@@ -6,17 +6,24 @@ import com.github.theword.queqiao.utils.PaperTool.Companion.getPaperPlayer
 import com.google.gson.JsonElement
 import io.github.theword.queqiao.core.constant.ServerTypeConstant
 import io.github.theword.queqiao.core.event.model.PlayerModel
+import io.github.theword.queqiao.core.event.model.ServerPerformance
+import io.github.theword.queqiao.core.event.model.TpsInformation
 import io.github.theword.queqiao.core.event.model.TranslateModel
+import io.github.theword.queqiao.core.event.model.WorldModel
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext
 import io.github.theword.queqiao.core.platform.PlatformResult
+import io.github.theword.queqiao.core.platform.PlatformResultCode
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.title.Title
 import net.kyori.adventure.util.Ticks
+import org.bukkit.Bukkit
 import org.bukkit.Server
 import org.bukkit.entity.Player
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Paper 平台上下文：core 与 Paper 服务端之间的唯一接入点。
@@ -80,6 +87,69 @@ class PlatformContext(server: Server) :
     override fun sendActionBarComponent(component: Component): PlatformResult<Void> {
         server.sendActionBar(component)
         return PlatformResult.success<Void>(null)
+    }
+
+    override fun executeConsoleCommand(command: String): PlatformResult<Void> {
+        return try {
+            if (Bukkit.isPrimaryThread()) {
+                val ok = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)
+                if (ok) {
+                    PlatformResult.success<Void>(null)
+                } else {
+                    PlatformResult.failure<Void>(PlatformResultCode.FAILED, "命令执行失败")
+                }
+            } else {
+                val future = CompletableFuture<Boolean>()
+                Bukkit.getScheduler().runTask(QueQiao.instance, Runnable {
+                    try {
+                        future.complete(Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command))
+                    } catch (t: Throwable) {
+                        future.completeExceptionally(t)
+                    }
+                })
+                val ok = future.get(5, TimeUnit.SECONDS)
+                if (ok) {
+                    PlatformResult.success<Void>(null)
+                } else {
+                    PlatformResult.failure<Void>(PlatformResultCode.FAILED, "命令执行失败")
+                }
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            PlatformResult.failure<Void>(PlatformResultCode.FAILED, "执行控制台命令被中断")
+        } catch (e: Exception) {
+            PlatformResult.failure<Void>(
+                PlatformResultCode.FAILED,
+                "执行控制台命令失败：" + (e.message ?: e.javaClass.simpleName)
+            )
+        }
+    }
+
+    override fun getWorlds(): PlatformResult<List<WorldModel>> {
+        val worlds = server.worlds.map { world ->
+            WorldModel(
+                world.name,
+                null,
+                world.fullTime,
+                world.time,
+                world.hasStorm(),
+                world.isThundering,
+                world.difficulty.name,
+                world.players.size
+            )
+        }
+        return PlatformResult.success(worlds)
+    }
+
+    override fun getServerPerformance(): PlatformResult<ServerPerformance> {
+        val tps = server.tps
+        val mspt = server.averageTickTime
+        return PlatformResult.success(
+            ServerPerformance(
+                TpsInformation(tps.getOrNull(0), tps.getOrNull(1), tps.getOrNull(2)),
+                mspt
+            )
+        )
     }
 
     /**

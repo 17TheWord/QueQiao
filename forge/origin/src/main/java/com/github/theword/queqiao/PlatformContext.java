@@ -4,9 +4,13 @@ import com.github.theword.queqiao.utils.ForgeTool;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
+import io.github.theword.queqiao.core.event.model.ServerPerformance;
+import io.github.theword.queqiao.core.event.model.TpsInformation;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -18,10 +22,14 @@ import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Forge 平台上下文：core 与 Forge 服务端之间的唯一接入点。
@@ -111,6 +119,65 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Co
     public PlatformResult<Void> sendActionBarComponent(Component component) {
         sendPacket(new ClientboundSetActionBarTextPacket(component));
         return PlatformResult.success(null);
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        try {
+            Runnable task = () -> server.getCommands()
+                    .performPrefixedCommand(server.createCommandSourceStack(), command);
+            if (server.isSameThread()) {
+                task.run();
+            } else {
+                server.submit(task).get(5, TimeUnit.SECONDS);
+            }
+            return PlatformResult.success(null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PlatformResult.failure(PlatformResultCode.FAILED, "执行控制台命令被中断");
+        } catch (Exception e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED,
+                    "执行控制台命令失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
+
+    @Override
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        List<WorldModel> worlds = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            WorldModel model = new WorldModel();
+            model.setName(level.dimension().identifier().toString());
+            model.setDimension(level.dimension().identifier().toString());
+            model.setTime(level.getLevelData().getGameTime());
+            model.setRaining(level.isRaining());
+            model.setThundering(level.isThundering());
+            model.setDifficulty(level.getLevelData().getDifficulty().getSerializedName());
+            model.setPlayerCount(level.getPlayers(player -> true).size());
+            worlds.add(model);
+        }
+        return PlatformResult.success(worlds);
+    }
+
+    @Override
+    public PlatformResult<ServerPerformance> getServerPerformance() {
+        long[] tickTimes = server.getTickTimesNanos();
+        if (tickTimes == null || tickTimes.length == 0) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "无法读取服务器 tick 时间");
+        }
+        long total = 0;
+        int count = 0;
+        for (long tickTime : tickTimes) {
+            if (tickTime > 0) {
+                total += tickTime;
+                count++;
+            }
+        }
+        if (count == 0) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "暂无服务器 tick 时间样本");
+        }
+        double mspt = (double) total / count / 1_000_000.0;
+        double tps = mspt <= 0.0 ? 20.0 : Math.min(20.0, 1000.0 / mspt);
+        return PlatformResult.success(new ServerPerformance(new TpsInformation(tps, null, null), mspt));
     }
 
     /**

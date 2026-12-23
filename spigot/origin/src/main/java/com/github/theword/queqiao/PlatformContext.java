@@ -4,18 +4,25 @@ import com.github.theword.queqiao.utils.SpigotTool;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.TextComponent;
+import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Spigot 平台上下文：core 与 Spigot 服务端之间的唯一接入点。
@@ -106,6 +113,55 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
             player.spigot().sendMessage(ChatMessageType.ACTION_BAR, component);
         }
         return PlatformResult.success(null);
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        try {
+            if (Bukkit.isPrimaryThread()) {
+                boolean ok = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+                if (ok) {
+                    return PlatformResult.success(null);
+                }
+                return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
+            }
+            CompletableFuture<Boolean> future = new CompletableFuture<>();
+            Bukkit.getScheduler().runTask(QueQiao.instance, () -> {
+                try {
+                    future.complete(Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
+            boolean ok = future.get(5, TimeUnit.SECONDS);
+            if (ok) {
+                return PlatformResult.success(null);
+            }
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PlatformResult.failure(PlatformResultCode.FAILED, "执行控制台命令被中断");
+        } catch (Exception e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED,
+                    "执行控制台命令失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
+
+    @Override
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        List<WorldModel> worlds = new ArrayList<>();
+        for (World world : server.getWorlds()) {
+            WorldModel model = new WorldModel();
+            model.setName(world.getName());
+            model.setTime(world.getFullTime());
+            model.setDayTime(world.getTime());
+            model.setRaining(world.hasStorm());
+            model.setThundering(world.isThundering());
+            model.setDifficulty(world.getDifficulty().name());
+            model.setPlayerCount(world.getPlayers().size());
+            worlds.add(model);
+        }
+        return PlatformResult.success(worlds);
     }
 
     /**

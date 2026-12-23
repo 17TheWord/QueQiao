@@ -33,6 +33,7 @@ public class ForgeTool {
         playerModel.setX(forgeServerPlayer.getX());
         playerModel.setY(forgeServerPlayer.getY());
         playerModel.setZ(forgeServerPlayer.getZ());
+        playerModel.setWorld(forgeServerPlayer.level().dimension().identifier().toString());
         return playerModel;
     }
 

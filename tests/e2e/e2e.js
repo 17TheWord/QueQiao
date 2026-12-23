@@ -129,7 +129,24 @@ async function testApi(ws) {
     record('  └ 状态快照字段完整',
       !!(d.server_type && d.server_version && d.cpu_information && d.memory_information),
       `${d.server_type}/${d.server_version}`);
+    record('  └ 性能字段（tps/mspt）',
+      !!(d.tps && typeof d.tps['1m'] === 'number' && typeof d.mspt === 'number'),
+      `tps=${d.tps ? d.tps['1m'] : 'null'} mspt=${d.mspt}`);
   } catch (e) { record('get_status', false, e.message); }
+
+  try {
+    const r = await api(ws, 'get_world_list', {});
+    const worlds = Array.isArray(r.data) ? r.data : [];
+    record('get_world_list', r.code === 200 && worlds.length > 0, `code=${r.code}, worlds=${worlds.length}`);
+    if (worlds.length > 0) {
+      const name = worlds[0].name;
+      const one = await api(ws, 'get_world', { name });
+      record('get_world', one.code === 200 && one.data && one.data.name === name,
+        `code=${one.code}, name=${one.data ? one.data.name : 'null'}`);
+    } else {
+      record('get_world', false, '没有可用世界，跳过');
+    }
+  } catch (e) { record('get_world_list/get_world', false, e.message); }
 
   try {
     const r = await api(ws, 'broadcast', { message: { text: 'E2E-BROADCAST' } });
