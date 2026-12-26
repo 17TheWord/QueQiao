@@ -8,6 +8,7 @@ import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -16,6 +17,7 @@ import net.kyori.adventure.title.Title;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Velocity 平台上下文：core 与 Velocity 代理之间的唯一接入点。
@@ -106,6 +108,25 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
     public PlatformResult<Void> sendActionBarComponent(Component component) {
         server.sendActionBar(component);
         return PlatformResult.success(null);
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        try {
+            Boolean ok = server.getCommandManager()
+                    .executeAsync(server.getConsoleCommandSource(), command)
+                    .get(5, TimeUnit.SECONDS);
+            if (Boolean.TRUE.equals(ok)) {
+                return PlatformResult.success(null);
+            }
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PlatformResult.failure(PlatformResultCode.FAILED, "执行控制台命令被中断");
+        } catch (Exception e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED,
+                    "执行控制台命令失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
     }
 
     /**

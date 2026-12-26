@@ -38,6 +38,7 @@ public class SpigotTool {
         playerModel.setX(player.getLocation().getX());
         playerModel.setY(player.getLocation().getY());
         playerModel.setZ(player.getLocation().getZ());
+        playerModel.setWorld(player.getWorld().getName());
         return playerModel;
     }
 
