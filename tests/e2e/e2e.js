@@ -129,9 +129,16 @@ async function testApi(ws) {
     record('  └ 状态快照字段完整',
       !!(d.server_type && d.server_version && d.cpu_information && d.memory_information),
       `${d.server_type}/${d.server_version}`);
+    let perf = d;
+    for (let i = 0; i < 8
+      && !(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'); i++) {
+      await sleep(2000);
+      const retry = await api(ws, 'get_status', {});
+      perf = retry.data || {};
+    }
     record('  └ 性能字段（tps/mspt）',
-      !!(d.tps && typeof d.tps['1m'] === 'number' && typeof d.mspt === 'number'),
-      `tps=${d.tps ? d.tps['1m'] : 'null'} mspt=${d.mspt}`);
+      !!(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'),
+      `tps=${perf.tps ? perf.tps['1m'] : 'null'} mspt=${perf.mspt}`);
   } catch (e) { record('get_status', false, e.message); }
 
   try {
@@ -150,8 +157,8 @@ async function testApi(ws) {
           && typeof w.raining === 'boolean'
           && typeof w.thundering === 'boolean'
           && typeof w.difficulty === 'string'
-          && typeof w.playerCount === 'number',
-        `dimension=${w.dimension} time=${w.time} difficulty=${w.difficulty} players=${w.playerCount}`);
+          && typeof w.player_count === 'number',
+        `dimension=${w.dimension} time=${w.time} difficulty=${w.difficulty} players=${w.player_count}`);
     } else {
       record('get_world', false, '没有可用世界，跳过');
     }

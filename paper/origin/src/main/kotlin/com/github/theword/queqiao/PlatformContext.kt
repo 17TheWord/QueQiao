@@ -20,6 +20,7 @@ import net.kyori.adventure.title.Title
 import net.kyori.adventure.util.Ticks
 import org.bukkit.Bukkit
 import org.bukkit.Server
+import org.bukkit.World
 import org.bukkit.entity.Player
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -129,7 +130,7 @@ class PlatformContext(server: Server) :
         val worlds = server.worlds.map { world ->
             WorldModel(
                 world.name,
-                null,
+                dimensionOf(world),
                 world.fullTime,
                 world.time,
                 world.hasStorm(),
@@ -139,6 +140,16 @@ class PlatformContext(server: Server) :
             )
         }
         return PlatformResult.success(worlds)
+    }
+
+    /**
+     * 把 Bukkit 世界环境映射为原版维度 key；自定义环境无法确定原版维度，返回 null。
+     */
+    private fun dimensionOf(world: World): String? = when (world.environment) {
+        World.Environment.NORMAL -> "minecraft:overworld"
+        World.Environment.NETHER -> "minecraft:the_nether"
+        World.Environment.THE_END -> "minecraft:the_end"
+        else -> null
     }
 
     override fun getServerPerformance(): PlatformResult<ServerPerformance> {

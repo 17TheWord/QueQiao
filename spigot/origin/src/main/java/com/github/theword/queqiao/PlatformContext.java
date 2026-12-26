@@ -153,6 +153,7 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
         for (World world : server.getWorlds()) {
             WorldModel model = new WorldModel();
             model.setName(world.getName());
+            model.setDimension(dimensionOf(world));
             model.setTime(world.getFullTime());
             model.setDayTime(world.getTime());
             model.setRaining(world.hasStorm());
@@ -162,6 +163,22 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
             worlds.add(model);
         }
         return PlatformResult.success(worlds);
+    }
+
+    /**
+     * 把 Bukkit 世界环境映射为原版维度 key；自定义环境无法确定原版维度，返回 null。
+     */
+    private static String dimensionOf(World world) {
+        switch (world.getEnvironment()) {
+            case NORMAL:
+                return "minecraft:overworld";
+            case NETHER:
+                return "minecraft:the_nether";
+            case THE_END:
+                return "minecraft:the_end";
+            default:
+                return null;
+        }
     }
 
     /**

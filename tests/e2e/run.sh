@@ -37,7 +37,13 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_ABS="$(cd "$TARGET" && pwd)"
-RUN_DIR="$TARGET_ABS/run"
+LOADER_NAME="$(basename "$(dirname "$TARGET_ABS")")"
+# NeoGradle 的 runServer 默认工作目录是 runs/server，其余加载器统一是 run
+if [[ "$LOADER_NAME" == "neoforge" ]]; then
+  RUN_DIR="$TARGET_ABS/runs/server"
+else
+  RUN_DIR="$TARGET_ABS/run"
+fi
 LOG="$RUN_DIR/server-e2e.log"
 
 # 从目录名推导 MC 版本： fabric-26.1 → 26.1；paper-26.1.1 → 26.1.1
@@ -101,9 +107,8 @@ EOF
   fi
 
   # 预先写入最小配置：默认 command.enable=false，e2e 需要验证 send_command 真实执行
-  local loader cfg_dir cfg_file
-  loader="$(basename "$(dirname "$TARGET_ABS")")"
-  case "$loader" in
+  local cfg_dir cfg_file
+  case "$LOADER_NAME" in
     paper|spigot) cfg_dir="$RUN_DIR/plugins/QueQiao" ;;
     *) cfg_dir="$RUN_DIR/config/QueQiao" ;;
   esac

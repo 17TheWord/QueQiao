@@ -57,8 +57,9 @@ MC 版本从目标目录名推导（`fabric-26.1` → `26.1`），假玩家会�
 
 ## 前置条件
 
-- 服务端 `run/server.properties` 中 `online-mode=false`，否则假玩家无法用离线身份登录。
+- 服务端 `server.properties` 中 `online-mode=false`，否则假玩家无法用离线身份登录。
   脚本首次运行会自动生成一份，已存在则复用。
+- NeoGradle 的 `runServer` 工作目录是 `runs/server`，其余加载器是 `run`；`run.sh` 已按加载器区分。
 - 端口 25565 / 25575 / 8080 空闲。
 - Node 22+（mineflayer 4.39 起的运行时要求）。
 
