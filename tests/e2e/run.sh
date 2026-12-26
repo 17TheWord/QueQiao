@@ -99,6 +99,25 @@ EOF
       echo "  ! 请在 $RUN_DIR/server.properties 中设置 online-mode=false"
     fi
   fi
+
+  # 预先写入最小配置：默认 command.enable=false，e2e 需要验证 send_command 真实执行
+  local loader cfg_dir cfg_file
+  loader="$(basename "$(dirname "$TARGET_ABS")")"
+  case "$loader" in
+    paper|spigot) cfg_dir="$RUN_DIR/plugins/QueQiao" ;;
+    *) cfg_dir="$RUN_DIR/config/QueQiao" ;;
+  esac
+  cfg_file="$cfg_dir/config.yml"
+  if [[ ! -f "$cfg_file" ]]; then
+    mkdir -p "$cfg_dir"
+    cat > "$cfg_file" <<'EOF'
+command:
+  enable: true
+EOF
+    echo "→ 已生成 e2e config.yml（command.enable=true）：$cfg_file"
+  elif ! grep -q 'enable: true' "$cfg_file"; then
+    echo "  ! 警告：$cfg_file 已存在且未检测到 command.enable=true，send_command 可能返回 503"
+  fi
 }
 
 port_listening() {

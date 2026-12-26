@@ -49,9 +49,10 @@ MC 版本从目标目录名推导（`fabric-26.1` → `26.1`），假玩家会�
 
 | 分组 | 检查项 |
 | --- | --- |
-| API | `get_status` 字段完整性、`broadcast`、`send_actionbar`、`send_title` |
+| API | `get_status` 字段完整性与性能字段（tps/mspt）、`get_world_list` / `get_world` 字段完整性、`broadcast`、`send_actionbar`、`send_title` |
+| 命令 | `send_command` 返回 200 且 `say` 输出**真实送达**假玩家 |
 | 错误处理 | 未知 api → 404、缺 `api` → 400、畸形 JSON 后连接存活 |
-| 事件 | `player_join` / `player_chat` / `player_quit` 推送 |
+| 事件 | `player_join`（含 `player.world`）/ `player_chat` / `player_quit` 推送、`/queqiao callback` → `player_callback`（带 token 与玩家快照）、`queqiao` 命令进入 `player_command` 广播 |
 | 送达 | 广播与私聊**确实出现在假玩家客户端** |
 
 ## 前置条件
@@ -63,7 +64,7 @@ MC 版本从目标目录名推导（`fabric-26.1` → `26.1`），假玩家会�
 
 ## 已知的平台差异（不算失败）
 
-- `send_command` 在部分平台返回 `503 send_command is not supported now`，属未实现，脚本按 `skip` 处理。
+- `send_command` 需要 `command.enable=true`；`run.sh` 会在首次启动前生成只含该项的最小 `config.yml`（模组在 `config/QueQiao/`，插件在 `plugins/QueQiao/`），使用 `--skip-server` 时需自行确保已开启。
 - `send_private_msg` 对不存在的 UUID 返回 `200 success`，是当前语义，脚本不强制判错。
 
 ## 协议版本限制
