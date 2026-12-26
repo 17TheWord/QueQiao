@@ -155,9 +155,11 @@ class PlatformContext(server: Server) :
     override fun getServerPerformance(): PlatformResult<ServerPerformance> {
         val tps = server.tps
         val mspt = server.averageTickTime
+        // Paper 的 TPS 在追赶 tick 时可能大于 20，统一收敛到 20 上限，与其它平台口径一致
+        fun clamp(value: Double?): Double? = value?.coerceAtMost(20.0)
         return PlatformResult.success(
             ServerPerformance(
-                TpsInformation(tps.getOrNull(0), tps.getOrNull(1), tps.getOrNull(2)),
+                TpsInformation(clamp(tps.getOrNull(0)), clamp(tps.getOrNull(1)), clamp(tps.getOrNull(2))),
                 mspt
             )
         )
