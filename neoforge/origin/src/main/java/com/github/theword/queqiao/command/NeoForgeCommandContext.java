@@ -3,8 +3,10 @@ package com.github.theword.queqiao.command;
 import com.github.theword.queqiao.utils.NeoForgeTool;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.theword.queqiao.core.command.CommandExecutionContext;
+import io.github.theword.queqiao.core.event.model.PlayerModel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * 一次命令调用的执行上下文（Brigadier 版）。
@@ -28,5 +30,13 @@ public final class NeoForgeCommandContext extends CommandExecutionContext<Comman
         } catch (CommandSyntaxException e) {
             return false;
         }
+    }
+
+    @Override
+    public PlayerModel getPlayerModel() {
+        if (nativeSource.getEntity() instanceof ServerPlayer player) {
+            return NeoForgeTool.getNeoForgePlayer(player);
+        }
+        return null;
     }
 }

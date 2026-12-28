@@ -3,7 +3,6 @@ package com.github.theword.queqiao.command;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import io.github.theword.queqiao.core.command.CommandRouter;
-import io.github.theword.queqiao.core.constant.BaseConstant;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 
 import java.util.Collections;
@@ -36,11 +35,6 @@ public class CommandExecutor implements SimpleCommand {
         if (runtime == null) return Collections.emptyList();
 
         return router(runtime).tabComplete(new VelocityCommandContext(invocation.source()), invocation.arguments());
-    }
-
-    @Override
-    public boolean hasPermission(final Invocation invocation) {
-        return invocation.source().hasPermission(BaseConstant.COMMAND_HEADER);
     }
 
     /**

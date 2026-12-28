@@ -31,6 +31,7 @@ public class NeoForgeTool {
         player.setX(neoForgePlayer.getX());
         player.setY(neoForgePlayer.getY());
         player.setZ(neoForgePlayer.getZ());
+        player.setWorld(neoForgePlayer.level().dimension().identifier().toString());
         return player;
     }
 

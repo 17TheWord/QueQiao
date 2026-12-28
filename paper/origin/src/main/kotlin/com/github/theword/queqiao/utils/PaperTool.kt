@@ -38,6 +38,7 @@ class PaperTool {
             playerModel.x = player.location.x
             playerModel.y = player.location.y
             playerModel.z = player.location.z
+            playerModel.world = player.world.name
             return playerModel
         }
 

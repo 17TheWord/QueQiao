@@ -37,7 +37,13 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_ABS="$(cd "$TARGET" && pwd)"
-RUN_DIR="$TARGET_ABS/run"
+LOADER_NAME="$(basename "$(dirname "$TARGET_ABS")")"
+# NeoGradle 的 runServer 默认工作目录是 runs/server，其余加载器统一是 run
+if [[ "$LOADER_NAME" == "neoforge" ]]; then
+  RUN_DIR="$TARGET_ABS/runs/server"
+else
+  RUN_DIR="$TARGET_ABS/run"
+fi
 LOG="$RUN_DIR/server-e2e.log"
 
 # 从目录名推导 MC 版本： fabric-26.1 → 26.1；paper-26.1.1 → 26.1.1
@@ -98,6 +104,24 @@ EOF
       echo "  ! 警告：online-mode 不是 false，假玩家将无法登录"
       echo "  ! 请在 $RUN_DIR/server.properties 中设置 online-mode=false"
     fi
+  fi
+
+  # 预先写入最小配置：默认 command.enable=false，e2e 需要验证 send_command 真实执行
+  local cfg_dir cfg_file
+  case "$LOADER_NAME" in
+    paper|spigot) cfg_dir="$RUN_DIR/plugins/QueQiao" ;;
+    *) cfg_dir="$RUN_DIR/config/QueQiao" ;;
+  esac
+  cfg_file="$cfg_dir/config.yml"
+  if [[ ! -f "$cfg_file" ]]; then
+    mkdir -p "$cfg_dir"
+    cat > "$cfg_file" <<'EOF'
+command:
+  enable: true
+EOF
+    echo "→ 已生成 e2e config.yml（command.enable=true）：$cfg_file"
+  elif ! grep -q 'enable: true' "$cfg_file"; then
+    echo "  ! 警告：$cfg_file 已存在且未检测到 command.enable=true，send_command 可能返回 503"
   fi
 }
 
