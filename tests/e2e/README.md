@@ -53,6 +53,7 @@ MC 版本从目标目录名推导（`fabric-26.1` → `26.1`），假玩家会�
 | 命令 | `send_command` 返回 200 且 `say` 输出**真实送达**假玩家 |
 | 错误处理 | 未知 api → 404、缺 `api` → 400、畸形 JSON 后连接存活 |
 | 事件 | `player_join`（含 `player.world`）/ `player_chat` / `player_quit` 推送、`/queqiao callback` → `player_callback`（带 token 与玩家快照）、`queqiao` 命令进入 `player_command` 广播 |
+| 动态命令 | `register_command` / `unregister_command`、`/queqiao e2edyn alpha` 进入 `player_command` 广播 |
 | 送达 | 广播与私聊**确实出现在假玩家客户端** |
 
 ## 前置条件

@@ -192,6 +192,21 @@ async function testApi(ws) {
     const r = await api(ws, 'send_command', { command: 'say e2e' });
     record('send_command 返回 200', r.code === 200, `code=${r.code}`);
   } catch (e) { record('send_command 返回 200', false, e.message); }
+
+  try {
+    const r = await api(ws, 'register_command', {
+      name: 'e2edyn',
+      description: 'E2E dynamic command',
+      listed: true,
+      requires_permission: false,
+      lifecycle: 'session',
+      arguments: [
+        { name: 'token', type: 'WORD', required: true, suggestions: ['alpha', 'beta'] },
+      ],
+    });
+    record('register_command 返回 200', r.code === 200 && r.data === 'e2edyn',
+      `code=${r.code}, data=${r.data}`);
+  } catch (e) { record('register_command 返回 200', false, e.message); }
 }
 
 async function testErrors(ws) {
@@ -311,6 +326,19 @@ async function testEvents(ws) {
       && typeof e.command === 'string' && e.command.includes(`queqiao callback ${callbackToken}`));
     record('queqiao 命令进入 player_command 广播', !!cmdEvt,
       cmdEvt ? `command=${cmdEvt.command}` : '未捕获');
+
+    // 动态命令：平台同步后应能在 /queqiao 下执行，并照常进入 player_command 广播
+    bot.chat('/queqiao e2edyn alpha');
+    await sleep(2500);
+    const dynCmdEvt = events.find((e) => e.sub_type === 'player_command'
+      && typeof e.command === 'string' && e.command.includes('queqiao e2edyn alpha'));
+    record('动态命令进入 player_command 广播', !!dynCmdEvt,
+      dynCmdEvt ? `command=${dynCmdEvt.command}` : '未捕获');
+    try {
+      const unreg = await api(ws, 'unregister_command', { name: 'e2edyn' });
+      record('unregister_command 返回 200', unreg.code === 200 && unreg.data === 'e2edyn',
+        `code=${unreg.code}, data=${unreg.data}`);
+    } catch (e) { record('unregister_command 返回 200', false, e.message); }
 
     // send_command：不只看 200，确认命令真的执行并送达玩家
     const beforeCmd = received.length;
