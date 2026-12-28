@@ -171,6 +171,7 @@ jobs:
         if: failure()
         run: |
           LOG="${{ matrix.target }}/run/server-e2e.log"
+          if [ ! -f "$LOG" ]; then LOG="${{ matrix.target }}/runs/server/server-e2e.log"; fi
           echo "===== 日志路径: $LOG ====="
           if [ -f "$LOG" ]; then
             echo "----- 最后 60 行 -----"
@@ -187,6 +188,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: server-log-${{ strategy.job-index }}
-          path: ${{ matrix.target }}/run/server-e2e.log
+          path: |
+            ${{ matrix.target }}/run/server-e2e.log
+            ${{ matrix.target }}/runs/server/server-e2e.log
           if-no-files-found: ignore
           retention-days: 7

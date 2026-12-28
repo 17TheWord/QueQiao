@@ -129,7 +129,40 @@ async function testApi(ws) {
     record('  └ 状态快照字段完整',
       !!(d.server_type && d.server_version && d.cpu_information && d.memory_information),
       `${d.server_type}/${d.server_version}`);
+    let perf = d;
+    for (let i = 0; i < 8
+      && !(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'); i++) {
+      await sleep(2000);
+      const retry = await api(ws, 'get_status', {});
+      perf = retry.data || {};
+    }
+    record('  └ 性能字段（tps/mspt）',
+      !!(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'),
+      `tps=${perf.tps ? perf.tps['1m'] : 'null'} mspt=${perf.mspt}`);
   } catch (e) { record('get_status', false, e.message); }
+
+  try {
+    const r = await api(ws, 'get_world_list', {});
+    const worlds = Array.isArray(r.data) ? r.data : [];
+    record('get_world_list', r.code === 200 && worlds.length > 0, `code=${r.code}, worlds=${worlds.length}`);
+    if (worlds.length > 0) {
+      const name = worlds[0].name;
+      const one = await api(ws, 'get_world', { name });
+      record('get_world', one.code === 200 && one.data && one.data.name === name,
+        `code=${one.code}, name=${one.data ? one.data.name : 'null'}`);
+      const w = one.data || {};
+      record('  └ 世界字段完整',
+        typeof w.dimension === 'string' && w.dimension.length > 0
+          && typeof w.time === 'number'
+          && typeof w.raining === 'boolean'
+          && typeof w.thundering === 'boolean'
+          && typeof w.difficulty === 'string'
+          && typeof w.player_count === 'number',
+        `dimension=${w.dimension} time=${w.time} difficulty=${w.difficulty} players=${w.player_count}`);
+    } else {
+      record('get_world', false, '没有可用世界，跳过');
+    }
+  } catch (e) { record('get_world_list/get_world', false, e.message); }
 
   try {
     const r = await api(ws, 'broadcast', { message: { text: 'E2E-BROADCAST' } });
@@ -157,8 +190,8 @@ async function testApi(ws) {
 
   try {
     const r = await api(ws, 'send_command', { command: 'say e2e' });
-    record('send_command', r.code === 200 || r.code === 503, `code=${r.code}（503=平台未实现）`, true);
-  } catch (e) { record('send_command', false, e.message); }
+    record('send_command 返回 200', r.code === 200, `code=${r.code}`);
+  } catch (e) { record('send_command 返回 200', false, e.message); }
 }
 
 async function testErrors(ws) {
@@ -251,11 +284,41 @@ async function testEvents(ws) {
 
     const joinEvt = events.find((e) => JSON.stringify(e).includes(username) && /join/i.test(JSON.stringify(e)));
     record('player_join 事件推送', !!joinEvt, joinEvt ? `post_type=${joinEvt.post_type}` : '未捕获');
+    const joinWorld = joinEvt && joinEvt.player && joinEvt.player.world;
+    record('  └ player 带 world 字段',
+      typeof joinWorld === 'string' && joinWorld.length > 0,
+      `world=${joinWorld}`);
 
     bot.chat('e2e-chat-probe');
     await sleep(2500);
     const chatEvt = events.find((e) => JSON.stringify(e).includes('e2e-chat-probe'));
     record('player_chat 事件推送', !!chatEvt, chatEvt ? `post_type=${chatEvt.post_type}` : '未捕获');
+
+    // 回调命令：既要收到 player_callback（带 token + 玩家快照），也要确认 queqiao 前缀
+    // 没有被通用命令拦截过滤掉——后续动态命令依赖的就是这条 player_command 广播
+    const callbackToken = 'e2e-callback-token';
+    bot.chat(`/queqiao callback ${callbackToken}`);
+    await sleep(2500);
+    const callbackEvt = events.find((e) => e.sub_type === 'player_callback');
+    record('player_callback 事件推送',
+      !!callbackEvt && callbackEvt.token === callbackToken
+        && callbackEvt.player && callbackEvt.player.nickname === bot.username,
+      callbackEvt ? `token=${callbackEvt.token} world=${callbackEvt.player ? callbackEvt.player.world : 'null'}` : '未捕获');
+    record('  └ player_callback 带 world 字段',
+      !!(callbackEvt && callbackEvt.player && typeof callbackEvt.player.world === 'string' && callbackEvt.player.world.length > 0),
+      callbackEvt && callbackEvt.player ? `world=${callbackEvt.player.world}` : '未捕获');
+    const cmdEvt = events.find((e) => e.sub_type === 'player_command'
+      && typeof e.command === 'string' && e.command.includes(`queqiao callback ${callbackToken}`));
+    record('queqiao 命令进入 player_command 广播', !!cmdEvt,
+      cmdEvt ? `command=${cmdEvt.command}` : '未捕获');
+
+    // send_command：不只看 200，确认命令真的执行并送达玩家
+    const beforeCmd = received.length;
+    const cmdResp = await api(ws, 'send_command', { command: 'say E2E-SEND-COMMAND' });
+    await sleep(2000);
+    record('send_command 真实执行并送达',
+      cmdResp.code === 200 && received.slice(beforeCmd).some((s) => s.includes('E2E-SEND-COMMAND')),
+      `code=${cmdResp.code}${received.slice(beforeCmd).find((s) => s.includes('E2E-SEND-COMMAND')) ? '' : '，未收到输出'}`);
 
     // 关键：验证消息真的到达客户端，而不只是 API 返回 200
     const before = received.length;

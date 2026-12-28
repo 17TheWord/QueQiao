@@ -40,6 +40,7 @@ public class FabricTool {
         player.setX(fabricPlayer.getX());
         player.setY(fabricPlayer.getY());
         player.setZ(fabricPlayer.getZ());
+        player.setWorld(fabricPlayer.level().dimension().identifier().toString());
 
         return player;
     }
