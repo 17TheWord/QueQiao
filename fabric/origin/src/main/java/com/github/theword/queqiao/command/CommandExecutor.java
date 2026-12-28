@@ -4,14 +4,19 @@ import com.github.theword.queqiao.utils.FabricTool;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.theword.queqiao.core.command.ArgumentSpec;
 import io.github.theword.queqiao.core.command.CommandNode;
 import io.github.theword.queqiao.core.command.RootCommand;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.BaseConstant;
+import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,14 +30,34 @@ public class CommandExecutor {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BaseConstant.MODULE_NAME);
 
+    private static volatile DynamicCommandBridge dynamicCommandBridge;
+
     public CommandExecutor(Supplier<QueQiaoRuntime> runtimeSupplier) {
         // 命令在服务端启动阶段注册，此时 Runtime 可能还不存在，因此使用延迟命令树
         RootCommand<CommandSourceStack> rootCommand =
                 QueQiaoRuntime.createDeferredCommandTree(LOGGER, runtimeSupplier);
 
-        CommandRegistrationCallback.EVENT.register(
-                (dispatcher, registryAccess, environment) -> dispatcher.register(register(rootCommand))
-        );
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            LiteralCommandNode<CommandSourceStack> registered = dispatcher.register(register(rootCommand));
+            dynamicCommandBridge = new DynamicCommandBridge(registered, FabricTool::permissionCheck);
+        });
+    }
+
+    /**
+     * 把动态命令同步到 Brigadier 命令树
+     *
+     * @param server      服务端实例
+     * @param definitions 当前全部动态命令定义
+     * @return 同步结果
+     */
+    public static PlatformResult<Void> syncDynamicCommands(
+            MinecraftServer server,
+            List<DynamicCommandDefinition> definitions) {
+        DynamicCommandBridge bridge = dynamicCommandBridge;
+        if (bridge == null) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令表尚未初始化");
+        }
+        return bridge.syncDynamicCommands(server, definitions);
     }
 
     /**

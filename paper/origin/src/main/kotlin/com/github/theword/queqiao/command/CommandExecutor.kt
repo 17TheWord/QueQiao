@@ -1,6 +1,8 @@
 package com.github.theword.queqiao.command
 
+import com.github.theword.queqiao.PlatformContext
 import io.github.theword.queqiao.core.command.CommandRouter
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition
 import io.github.theword.queqiao.core.constant.CommandConstant
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime
 import org.bukkit.command.Command
@@ -35,6 +37,19 @@ class CommandExecutor(private val runtimeProvider: () -> QueQiaoRuntime?) : TabE
         args: Array<String>
     ): Boolean {
         val runtime = runtimeProvider() ?: return false
+
+        val dynamicCommands = dynamicCommands(runtime)
+        val definition = DynamicCommandSupport.find(dynamicCommands, args)
+        if (definition != null) {
+            if (definition.isRequiresPermission
+                && !commandSender.hasPermission("queqiao.${definition.name}")
+            ) {
+                commandSender.sendMessage("您没有权限执行此命令。")
+                return false
+            }
+            return true
+        }
+
         val result = router(runtime).execute(PaperCommandContext(commandSender), args)
         return result == CommandConstant.SUCCESS_SIGNAL
     }
@@ -46,6 +61,15 @@ class CommandExecutor(private val runtimeProvider: () -> QueQiaoRuntime?) : TabE
         args: Array<String>
     ): List<String> {
         val runtime = runtimeProvider() ?: return emptyList()
-        return router(runtime).tabComplete(PaperCommandContext(commandSender), args)
+        val completions = router(runtime).tabComplete(PaperCommandContext(commandSender), args)
+        val dynamic = DynamicCommandSupport.complete(
+            dynamicCommands(runtime), args, commandSender::hasPermission
+        )
+        return DynamicCommandSupport.merge(completions, dynamic)
+    }
+
+    private fun dynamicCommands(runtime: QueQiaoRuntime): List<DynamicCommandDefinition> {
+        val context = runtime.platformContext as? PlatformContext ?: return emptyList()
+        return context.dynamicCommands
     }
 }

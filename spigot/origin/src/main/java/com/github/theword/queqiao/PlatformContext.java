@@ -1,6 +1,7 @@
 package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.SpigotTool;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
@@ -19,6 +20,7 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -36,6 +38,8 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
      */
     private volatile QueQiaoRuntime runtime;
 
+    private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
+
     public PlatformContext(Server server) {
         super(server);
     }
@@ -46,6 +50,18 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
 
     public QueQiaoRuntime getRuntime() {
         return runtime;
+    }
+
+    public List<DynamicCommandDefinition> getDynamicCommands() {
+        return dynamicCommands;
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        dynamicCommands = definitions == null
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(definitions));
+        return PlatformResult.success(null);
     }
 
     @Override

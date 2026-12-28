@@ -2,6 +2,8 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.FabricTool;
 import com.google.gson.JsonElement;
+import com.github.theword.queqiao.command.CommandExecutor;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.ServerPerformance;
@@ -156,6 +158,11 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Co
             worlds.add(model);
         }
         return PlatformResult.success(worlds);
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        return CommandExecutor.syncDynamicCommands(server, definitions);
     }
 
     @Override

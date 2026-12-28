@@ -1,9 +1,12 @@
 package com.github.theword.queqiao.command;
 
+import com.github.theword.queqiao.PlatformContext;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import io.github.theword.queqiao.core.command.CommandRouter;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
+import net.kyori.adventure.text.Component;
 
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +29,16 @@ public class CommandExecutor implements SimpleCommand {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return;
 
+        List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
+        DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, invocation.arguments());
+        if (definition != null) {
+            if (definition.isRequiresPermission()
+                    && !invocation.source().hasPermission("queqiao." + definition.getName())) {
+                invocation.source().sendMessage(Component.text("您没有权限执行此命令。"));
+            }
+            return;
+        }
+
         router(runtime).execute(new VelocityCommandContext(invocation.source()), invocation.arguments());
     }
 
@@ -34,7 +47,18 @@ public class CommandExecutor implements SimpleCommand {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return Collections.emptyList();
 
-        return router(runtime).tabComplete(new VelocityCommandContext(invocation.source()), invocation.arguments());
+        List<String> completions = router(runtime).tabComplete(
+                new VelocityCommandContext(invocation.source()), invocation.arguments());
+        List<String> dynamic = DynamicCommandSupport.complete(
+                dynamicCommands(runtime), invocation.arguments(), invocation.source()::hasPermission);
+        return DynamicCommandSupport.merge(completions, dynamic);
+    }
+
+    private static List<DynamicCommandDefinition> dynamicCommands(QueQiaoRuntime runtime) {
+        if (!(runtime.getPlatformContext() instanceof PlatformContext)) {
+            return Collections.emptyList();
+        }
+        return ((PlatformContext) runtime.getPlatformContext()).getDynamicCommands();
     }
 
     /**

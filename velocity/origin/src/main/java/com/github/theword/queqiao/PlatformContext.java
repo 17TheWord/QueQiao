@@ -2,6 +2,7 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.VelocityTool;
 import com.google.gson.JsonElement;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
@@ -15,7 +16,10 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.title.Title;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -29,6 +33,8 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
      */
     private volatile QueQiaoRuntime runtime;
 
+    private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
+
     public PlatformContext(ProxyServer server) {
         super(server);
     }
@@ -39,6 +45,18 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
 
     public QueQiaoRuntime getRuntime() {
         return runtime;
+    }
+
+    public List<DynamicCommandDefinition> getDynamicCommands() {
+        return dynamicCommands;
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        dynamicCommands = definitions == null
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(definitions));
+        return PlatformResult.success(null);
     }
 
     @Override

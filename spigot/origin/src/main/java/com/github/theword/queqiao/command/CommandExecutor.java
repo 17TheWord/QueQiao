@@ -1,6 +1,8 @@
 package com.github.theword.queqiao.command;
 
+import com.github.theword.queqiao.PlatformContext;
 import io.github.theword.queqiao.core.command.CommandRouter;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.CommandConstant;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import org.bukkit.command.Command;
@@ -31,6 +33,17 @@ public class CommandExecutor implements TabExecutor {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return false;
 
+        List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
+        DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, args);
+        if (definition != null) {
+            if (definition.isRequiresPermission()
+                    && !commandSender.hasPermission("queqiao." + definition.getName())) {
+                commandSender.sendMessage("您没有权限执行此命令。");
+                return false;
+            }
+            return true;
+        }
+
         int result = router(runtime).execute(new SpigotCommandContext(commandSender), args);
         return result == CommandConstant.SUCCESS_SIGNAL;
     }
@@ -41,7 +54,17 @@ public class CommandExecutor implements TabExecutor {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return Collections.emptyList();
 
-        return router(runtime).tabComplete(new SpigotCommandContext(commandSender), args);
+        List<String> completions = router(runtime).tabComplete(new SpigotCommandContext(commandSender), args);
+        List<String> dynamic = DynamicCommandSupport.complete(
+                dynamicCommands(runtime), args, commandSender::hasPermission);
+        return DynamicCommandSupport.merge(completions, dynamic);
+    }
+
+    private static List<DynamicCommandDefinition> dynamicCommands(QueQiaoRuntime runtime) {
+        if (!(runtime.getPlatformContext() instanceof PlatformContext)) {
+            return Collections.emptyList();
+        }
+        return ((PlatformContext) runtime.getPlatformContext()).getDynamicCommands();
     }
 
     /**

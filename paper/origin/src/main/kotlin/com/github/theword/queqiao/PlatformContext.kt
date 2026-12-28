@@ -4,6 +4,7 @@ import com.github.theword.queqiao.utils.PaperTool.Companion.buildComponent
 import com.github.theword.queqiao.utils.PaperTool.Companion.getComponentText
 import com.github.theword.queqiao.utils.PaperTool.Companion.getPaperPlayer
 import com.google.gson.JsonElement
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition
 import io.github.theword.queqiao.core.constant.ServerTypeConstant
 import io.github.theword.queqiao.core.event.model.PlayerModel
 import io.github.theword.queqiao.core.event.model.ServerPerformance
@@ -41,8 +42,17 @@ class PlatformContext(server: Server) :
     var runtime: QueQiaoRuntime? = null
         private set
 
+    @Volatile
+    var dynamicCommands: List<DynamicCommandDefinition> = emptyList()
+        private set
+
     fun bindRuntime(runtime: QueQiaoRuntime) {
         this.runtime = runtime
+    }
+
+    override fun syncDynamicCommands(definitions: List<DynamicCommandDefinition>): PlatformResult<Void> {
+        dynamicCommands = definitions.toList()
+        return PlatformResult.success<Void>(null)
     }
 
     override fun getServerType(): String = ServerTypeConstant.PAPER
