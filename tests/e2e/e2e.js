@@ -138,6 +138,19 @@ async function testApi(ws) {
     record('拒绝 Adventure 包装格式', r.code !== 200, `code=${r.code}`, true);
   } catch { record('拒绝 Adventure 包装格式', true, '预期失败', true); }
 
+  // 旧线也必须能挂载和移除带必填参数的动态命令。
+  try {
+    const name = 'e2edyn';
+    const reg = await api(ws, 'register_command', {
+      name, description: 'E2E dynamic command', lifecycle: 'session',
+      listed: true, requires_permission: false,
+      arguments: [{ name: 'token', type: 'WORD', required: true }],
+    });
+    record('register_command', reg.code === 200 && reg.data === name, 'code=' + reg.code);
+    const unreg = await api(ws, 'unregister_command', { name });
+    record('unregister_command', unreg.code === 200 && unreg.data === name, 'code=' + unreg.code);
+  } catch (e) { record('动态命令注册与注销', false, e.message); }
+
   try {
     const r = await api(ws, 'send_command', { command: 'say e2e' });
     record('send_command', r.code === 200 || r.code === 503, `code=${r.code}（503=平台未实现）`, true);

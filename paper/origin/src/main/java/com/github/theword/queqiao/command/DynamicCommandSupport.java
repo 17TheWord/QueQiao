@@ -93,7 +93,10 @@ final class DynamicCommandSupport {
             return -1;
         }
         for (int i = 0; i < token.length(); i++) {
-            if (Character.isWhitespace(token.charAt(i))) {
+            // 与 Brigadier StringReader.isAllowedInUnquotedString 保持一致。
+            char c = token.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '_' || c == '-' || c == '.' || c == '+')) {
                 return -1;
             }
         }

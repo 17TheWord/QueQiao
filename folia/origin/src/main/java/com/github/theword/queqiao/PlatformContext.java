@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -160,21 +161,47 @@ public class PlatformContext extends AbstractPlatformContext<Server, Component, 
             // Player locations belong to their individual entity regions. Only a non-tick thread
             // may wait for all of them without blocking one region on another.
             if (!Bukkit.isPrimaryThread() && !Bukkit.isGlobalTickThread()) {
-                for (WorldModel world : worlds) {
-                    world.setPlayerCount(0);
-                }
-                for (Player player : getPlayers()) {
-                    String worldName = onEntityThread(player, () -> player.getWorld().getName());
-                    for (WorldModel world : worlds) {
-                        if (world.getName().equals(worldName)) {
-                            world.setPlayerCount(world.getPlayerCount() + 1);
-                            break;
-                        }
-                    }
-                }
+                countPlayers(worlds, getPlayers());
             }
             return worlds;
         });
+    }
+
+    private static void countPlayers(List<WorldModel> worlds, Collection<Player> players) {
+        // 先向所有实体提交，再共享一次等待预算。下线的玩家不计入快照。
+        List<CompletableFuture<String>> samples = new ArrayList<>();
+        for (Player player : players) {
+            CompletableFuture<String> sample = new CompletableFuture<>();
+            samples.add(sample);
+            if (!player.getScheduler().execute(QueQiao.instance, () -> {
+                try {
+                    sample.complete(player.isOnline() ? player.getWorld().getName() : null);
+                } catch (RuntimeException e) {
+                    sample.completeExceptionally(e);
+                }
+            }, () -> sample.complete(null), 1L)) {
+                sample.complete(null);
+            }
+        }
+        try {
+            CompletableFuture.allOf(samples.toArray(new CompletableFuture<?>[0])).get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("世界人数采集被中断", e);
+        } catch (ExecutionException | TimeoutException e) {
+            // 采集不完整时保留未知值，不返回错误的部分人数。
+            return;
+        }
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        for (CompletableFuture<String> sample : samples) {
+            String name = sample.join();
+            if (name != null) {
+                counts.merge(name, 1, Integer::sum);
+            }
+        }
+        for (WorldModel world : worlds) {
+            world.setPlayerCount(counts.getOrDefault(world.getName(), 0));
+        }
     }
 
     private static String dimensionOf(World world) {

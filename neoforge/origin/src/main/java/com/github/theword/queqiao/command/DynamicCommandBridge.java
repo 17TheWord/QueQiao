@@ -23,8 +23,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -63,16 +64,39 @@ public final class DynamicCommandBridge {
             return PlatformResult.failure(PlatformResultCode.INVALID_ARGUMENT, "动态命令定义不能为 null");
         }
         try {
-            Runnable task = () -> apply(server, definitions);
             if (server.isSameThread()) {
-                task.run();
+                applyDefinitions(definitions);
+                refreshPlayers(server);
             } else {
-                FutureTask<Void> pending = new FutureTask<>(task, null);
-                server.execute(pending);
+                // 超时只能撤销尚未提交的快照；已开始提交时，以命令树的实际结果为准。
+                CompletableFuture<Void> commit = new CompletableFuture<>();
+                server.execute(() -> {
+                    synchronized (commit) {
+                        if (commit.isCancelled()) {
+                            return;
+                        }
+                        try {
+                            applyDefinitions(definitions);
+                            commit.complete(null);
+                        } catch (RuntimeException e) {
+                            commit.completeExceptionally(e);
+                            return;
+                        }
+                    }
+                    refreshPlayers(server);
+                });
                 try {
-                    pending.get(5, TimeUnit.SECONDS);
-                } finally {
-                    pending.cancel(false);
+                    commit.get(5, TimeUnit.SECONDS);
+                } catch (InterruptedException | TimeoutException e) {
+                    synchronized (commit) {
+                        if (commit.cancel(false)) {
+                            throw e;
+                        }
+                    }
+                    if (e instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
+                    commit.join();
                 }
             }
             return PlatformResult.success(null);
@@ -92,8 +116,7 @@ public final class DynamicCommandBridge {
         }
     }
 
-    private void apply(MinecraftServer server, List<DynamicCommandDefinition> definitions) {
-        applyDefinitions(definitions);
+    private void refreshPlayers(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             try {
                 server.getCommands().sendCommands(player);
