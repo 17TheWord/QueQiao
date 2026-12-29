@@ -8,7 +8,7 @@ name: E2E
 #   每周定时         → 跑全部受支持目标，及时发现回归
 #
 # 当前覆盖：fabric / forge / neoforge / paper（26.1 系列，JDK 25）。
-# spigot 需 BuildTools、velocity 是代理端，暂不纳入；fabric-26.3 缺协议数据无法模拟玩家。
+# spigot 需 BuildTools、velocity 是代理端，暂不纳入；26.3 缺协议数据无法模拟玩家。
 
 on:
   workflow_dispatch:
@@ -58,6 +58,8 @@ jobs:
           [ -z "$LOADER" ] && LOADER="all"
           [ -z "$VERSION" ] && VERSION="all"
 
+          # minecraft-data 尚未收录 26.3 协议，mineflayer 无法上线。
+          EXCLUDED="fabric/fabric-26.3 paper/paper-26.3"
           ITEMS=""
           add_dir() {
             # $1=加载器  $2=版本过滤（all 或具体版本）
@@ -87,14 +89,12 @@ jobs:
               ;;
             *)
               SUPPORTED="fabric forge neoforge paper"
-              # minecraft-data 尚未收录 26.3 协议，mineflayer 无法上线
-              EXCLUDED="fabric/fabric-26.3"
               if [ "$LOADER" = "all" ]; then
                 for L in $SUPPORTED; do
                   [ -d "$L" ] && add_dir "$L" "$VERSION"
                 done
               else
-                # 显式指定则照跑，便于逐个验证适配进度
+                # 显式指定仍排除已知不支持的协议版本
                 add_dir "$LOADER" "$VERSION"
               fi
               ;;
