@@ -15,7 +15,6 @@ import net.minecraft.util.text.TextComponentString;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
-import java.util.ArrayList;
 import java.util.List;
 
 public class CommandExecutor extends CommandBase {
@@ -52,10 +51,11 @@ public class CommandExecutor extends CommandBase {
 
         List<DynamicCommandDefinition> definitions = dynamicCommands(runtime);
         ForgeCommandContext context = new ForgeCommandContext(sender);
-        List<String> completions = new ArrayList<>(router(runtime, definitions).tabComplete(context, args));
-        completions.addAll(DynamicCommandSupport.completeArguments(
-                DynamicCommandSupport.find(definitions, args), context, args));
-        return completions;
+        DynamicCommandDefinition dynamic = DynamicCommandSupport.find(definitions, args);
+        if (dynamic != null && args.length > 1) {
+            return DynamicCommandSupport.completeArguments(dynamic, context, args);
+        }
+        return router(runtime, definitions).tabComplete(context, args);
     }
 
     /**
@@ -96,6 +96,8 @@ public class CommandExecutor extends CommandBase {
         if (dynamic != null) {
             if (!canExecuteDynamic(sender, dynamic)) {
                 sender.sendMessage(new TextComponentString("您没有权限执行此命令。"));
+            } else if (!DynamicCommandSupport.isValidInvocation(dynamic, args)) {
+                new ForgeCommandContext(sender).reply("动态命令参数错误。");
             }
             // 玩家命令已通过 Forge CommandEvent 转发，无需再次生成事件。
             return;
@@ -108,7 +110,8 @@ public class CommandExecutor extends CommandBase {
      */
     public static boolean canForwardDynamic(QueQiaoRuntime runtime, ICommandSender sender, String[] args) {
         DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands(runtime), args);
-        return definition == null || canExecuteDynamic(sender, definition);
+        return definition == null || (canExecuteDynamic(sender, definition)
+                && DynamicCommandSupport.isValidInvocation(definition, args));
     }
 
     private static boolean canExecuteDynamic(ICommandSender sender, DynamicCommandDefinition definition) {
