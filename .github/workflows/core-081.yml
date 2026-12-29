@@ -25,7 +25,7 @@ jobs:
 
   verify:
     needs: targets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -36,7 +36,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache Gradle packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}-${{ hashFiles(format('{0}/{0}-{1}/build.gradle*', matrix.config.mc-loader, matrix.config.mc-version), format('{0}/{0}-{1}/settings.gradle*', matrix.config.mc-loader, matrix.config.mc-version)) }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}-
+            ${{ runner.os }}-gradle-${{ matrix.config.mc-loader }}-
       - run: bash init.sh
       - name: Build and test
         working-directory: ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
