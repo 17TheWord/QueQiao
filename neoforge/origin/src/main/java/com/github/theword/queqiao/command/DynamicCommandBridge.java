@@ -129,6 +129,7 @@ public final class DynamicCommandBridge {
     void applyDefinitions(List<DynamicCommandDefinition> definitions) {
         // 先校验整份快照，避免后面的定义冲突时破坏现有命令树。
         Map<String, LiteralCommandNode<CommandSourceStack>> replacements = new LinkedHashMap<>();
+        Set<String> hidden = new HashSet<>();
         for (DynamicCommandDefinition definition : definitions) {
             if (definition == null) {
                 continue;
@@ -144,13 +145,29 @@ public final class DynamicCommandBridge {
             }
             appendContents(builder, definition.getRoot());
             replacements.put(name, builder.build());
+            if (!definition.isListed()) {
+                hidden.add(name);
+                hideDescendants(replacements.get(name));
+            }
         }
         for (String name : dynamicNames) {
             removeChild(rootNode, name);
         }
         dynamicNames.clear();
         replacements.values().forEach(rootNode::addChild);
+        // Brigadier 按 children 枚举补全和客户端命令树，解析则使用 literals / arguments。
+        // 仅移出枚举视图，保留精确匹配、权限和参数解析。注销时仍清理 literals。
+        if (!hidden.isEmpty()) {
+            rootNode.getChildren().removeIf(node -> hidden.contains(node.getName()));
+        }
         dynamicNames.addAll(replacements.keySet());
+    }
+
+    private static void hideDescendants(CommandNode<?> node) {
+        for (CommandNode<?> child : node.getChildren()) {
+            hideDescendants(child);
+        }
+        node.getChildren().clear();
     }
 
     private static void appendContents(

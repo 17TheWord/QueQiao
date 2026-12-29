@@ -271,6 +271,8 @@ async function testEvents(ws) {
     host: '127.0.0.1', port: MC_PORT, username,
     auth: 'offline', version: botVersion,
   });
+  let commandTree = '';
+  bot._client.on('declare_commands', (packet) => { commandTree = JSON.stringify(packet); });
   const received = [];
   bot.on('message', (j) => received.push(j.toString()));
 
@@ -348,6 +350,22 @@ async function testEvents(ws) {
         await command('execute if score probe ' + objective + ' matches 1 run say E2E-DYN-OK');
         await sleep(1500);
         record('动态命令在服务端实际执行', received.slice(start).some(s => s.includes('E2E-DYN-OK')));
+
+        // 覆盖同名定义，防止旧的列出状态或索引残留。
+        record('可见命令已下发给玩家', commandTree.includes('"e2edyn"'));
+        const hidden = await api(ws, 'register_command', {
+          name: 'e2edyn', description: 'Hidden probe', lifecycle: 'session',
+          listed: false, requires_permission: false,
+          arguments: [{ name: 'token', type: 'WORD', required: true, suggestions: ['alpha'] }],
+        });
+        await sleep(1000);
+        record('隐藏后命令从客户端命令树移除',
+          hidden.code === 200 && commandTree.includes('"queqiao"') && !commandTree.includes('"e2edyn"'));
+        await command('scoreboard players set probe ' + objective + ' 0');
+        await command('execute store success score probe ' + objective + ' run queqiao e2edyn alpha');
+        await command('execute if score probe ' + objective + ' matches 1 run say E2E-HIDDEN-OK');
+        await sleep(1500);
+        record('隐藏命令仍可执行', received.slice(start).some(s => s.includes('E2E-HIDDEN-OK')));
       } finally {
         await command('scoreboard objectives remove ' + objective);
       }
