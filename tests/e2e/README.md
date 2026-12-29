@@ -72,7 +72,7 @@ MC 版本从目标目录名推导（`fabric-26.1` → `26.1`），假玩家会�
 
 `minecraft-data` 目前只收录到 **26.1**：
 
-- `fabric-26.3` 没有对应的协议数据，mineflayer 无法模拟玩家，因此 e2e 只覆盖 26.1 系列；
+- `fabric-26.3` 与 `paper-26.3` 没有对应的协议数据，mineflayer 无法模拟玩家，因此 e2e 只覆盖 26.1 系列；
 - 26.3 仍可通过 `./gradlew build` 做编译验证。
 
 ## 在 CI 里用
