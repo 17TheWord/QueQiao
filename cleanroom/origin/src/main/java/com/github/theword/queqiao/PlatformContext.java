@@ -30,7 +30,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -180,12 +180,13 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, IT
     }
 
     private <T> PlatformResult<T> onServerThread(Callable<PlatformResult<T>> action) {
-        Future<PlatformResult<T>> task = null;
+        FutureTask<PlatformResult<T>> task = null;
         try {
             if (server.isCallingFromMinecraftThread()) {
                 return action.call();
             }
-            task = server.addScheduledTask(action);
+            task = new FutureTask<>(action);
+            server.addScheduledTask(task);
             return task.get(5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
