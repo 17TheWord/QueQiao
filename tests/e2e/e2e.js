@@ -334,6 +334,24 @@ async function testEvents(ws) {
       && typeof e.command === 'string' && e.command.includes('queqiao e2edyn alpha'));
     record('动态命令进入 player_command 广播', !!dynCmdEvt,
       dynCmdEvt ? `command=${dynCmdEvt.command}` : '未捕获');
+    // player_command 在解析前就会发出。Brigadier 的实际执行结果另用计分板验证。
+    if (['fabric', 'forge', 'neoforge'].includes(arg('loader', ''))) {
+      const command = async (value) => {
+        const r = await api(ws, 'send_command', { command: value });
+        if (r.code !== 200) throw new Error(value + ': ' + r.code);
+      };
+      const objective = 'qq' + Date.now().toString(36);
+      const start = received.length;
+      try {
+        await command('scoreboard objectives add ' + objective + ' dummy');
+        await command('execute store success score probe ' + objective + ' run queqiao e2edyn alpha');
+        await command('execute if score probe ' + objective + ' matches 1 run say E2E-DYN-OK');
+        await sleep(1500);
+        record('动态命令在服务端实际执行', received.slice(start).some(s => s.includes('E2E-DYN-OK')));
+      } finally {
+        await command('scoreboard objectives remove ' + objective);
+      }
+    }
     try {
       const unreg = await api(ws, 'unregister_command', { name: 'e2edyn' });
       record('unregister_command 返回 200', unreg.code === 200 && unreg.data === 'e2edyn',

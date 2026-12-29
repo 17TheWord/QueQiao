@@ -180,6 +180,6 @@ cd "$ROOT/tests/e2e" || exit 67
 [[ -d node_modules ]] || npm i --no-audit --no-fund > /dev/null 2>&1
 
 echo "→ 执行 e2e 验证"
-node e2e.js --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
+node e2e.js --loader "$LOADER_NAME" --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
 TEST_CODE=$?
 exit $TEST_CODE

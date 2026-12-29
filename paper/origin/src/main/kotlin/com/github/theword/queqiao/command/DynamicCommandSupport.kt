@@ -32,7 +32,10 @@ object DynamicCommandSupport {
         if (index >= limit || args[index].isEmpty()) return null
         if (type == ArgumentType.GREEDY_STRING) return limit
         val quote = args[index].first()
-        if (type != ArgumentType.STRING || quote !in "\"'") return index + 1
+        if (type != ArgumentType.STRING || quote !in "\"'") {
+            // Brigadier 对 WORD 和未加引号的 STRING 使用相同的字符集。
+            return if (args[index].all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "_-.+" }) index + 1 else null
+        }
         for (i in index until limit) {
             var escaped = false
             val part = args[i]
