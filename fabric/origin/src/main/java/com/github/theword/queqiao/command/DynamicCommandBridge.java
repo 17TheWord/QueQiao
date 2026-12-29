@@ -17,7 +17,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.lang.reflect.Field;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -93,17 +93,14 @@ public final class DynamicCommandBridge {
     }
 
     void applyDefinitions(List<DynamicCommandDefinition> definitions) {
-        for (String name : new ArrayList<>(dynamicNames)) {
-            removeChild(rootNode, name);
-        }
-        dynamicNames.clear();
-
+        // 先校验整份快照，避免后面的定义冲突时破坏现有命令树。
+        Map<String, LiteralCommandNode<CommandSourceStack>> replacements = new LinkedHashMap<>();
         for (DynamicCommandDefinition definition : definitions) {
             if (definition == null) {
                 continue;
             }
             String name = definition.getName();
-            if (rootNode.getChild(name) != null) {
+            if (replacements.containsKey(name) || (rootNode.getChild(name) != null && !dynamicNames.contains(name))) {
                 throw new IllegalArgumentException("动态命令与现有子命令冲突：" + name);
             }
 
@@ -111,11 +108,15 @@ public final class DynamicCommandBridge {
             if (definition.isRequiresPermission()) {
                 builder.requires(permissionCheck);
             }
-            builder.executes(context -> 1);
             appendContents(builder, definition.getRoot());
-            rootNode.addChild(builder.build());
-            dynamicNames.add(name);
+            replacements.put(name, builder.build());
         }
+        for (String name : dynamicNames) {
+            removeChild(rootNode, name);
+        }
+        dynamicNames.clear();
+        replacements.values().forEach(rootNode::addChild);
+        dynamicNames.addAll(replacements.keySet());
     }
 
     private static void appendContents(
@@ -126,12 +127,13 @@ public final class DynamicCommandBridge {
         }
         if (!node.getArguments().isEmpty()) {
             builder.then(buildArguments(node.getArguments(), 0));
+        } else if (node.getChildren().isEmpty()) {
+            builder.executes(context -> 1);
         }
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildLiteral(DynamicCommandNode node) {
         LiteralArgumentBuilder<CommandSourceStack> builder = Commands.literal(node.getName());
-        builder.executes(context -> 1);
         appendContents(builder, node);
         return builder;
     }
@@ -153,9 +155,10 @@ public final class DynamicCommandBridge {
                 return suggestionsBuilder.buildFuture();
             });
         }
-        builder.executes(context -> 1);
         if (index + 1 < arguments.size()) {
             builder.then(buildArguments(arguments, index + 1));
+        } else {
+            builder.executes(context -> 1);
         }
         return builder;
     }

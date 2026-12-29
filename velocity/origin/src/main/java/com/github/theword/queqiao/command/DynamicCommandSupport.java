@@ -1,6 +1,7 @@
 package com.github.theword.queqiao.command;
 
 import io.github.theword.queqiao.core.command.ArgumentSpec;
+import io.github.theword.queqiao.core.command.ArgumentType;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandNode;
 
@@ -33,6 +34,72 @@ final class DynamicCommandSupport {
         return null;
     }
 
+    /**
+     * Bukkit and Velocity expose a flat argument array. Resolve the literal path and
+     * consume the required arguments before treating the dynamic command as handled.
+     */
+    static boolean isValidInvocation(DynamicCommandDefinition definition, String[] args) {
+        DynamicCommandNode node = definition.getRoot();
+        int index = 1;
+        while (!node.getChildren().isEmpty()) {
+            if (index == args.length) {
+                return false;
+            }
+            node = findChild(node, args[index++]);
+            if (node == null) {
+                return false;
+            }
+        }
+
+        for (ArgumentSpec argument : node.getArguments()) {
+            index = consumeArgument(argument, args, index, args.length);
+            if (index < 0) {
+                return false;
+            }
+        }
+        return index == args.length;
+    }
+
+    private static int consumeArgument(ArgumentSpec argument, String[] args, int index, int limit) {
+        if (index >= limit || args[index].isEmpty()) {
+            return -1;
+        }
+        if (argument.getType() == ArgumentType.GREEDY_STRING) {
+            return limit;
+        }
+        String token = args[index];
+        if (argument.getType() == ArgumentType.STRING && (token.charAt(0) == '"' || token.charAt(0) == '\'')) {
+            char quote = token.charAt(0);
+            boolean escaped = false;
+            for (int i = index; i < limit; i++) {
+                String part = args[i];
+                for (int j = i == index ? 1 : 0; j < part.length(); j++) {
+                    char current = part.charAt(j);
+                    if (escaped) {
+                        if (current != quote && current != '\\') {
+                            return -1;
+                        }
+                        escaped = false;
+                    } else if (current == '\\') {
+                        escaped = true;
+                    } else if (current == quote) {
+                        return j == part.length() - 1 ? i + 1 : -1;
+                    }
+                }
+                if (escaped) {
+                    return -1;
+                }
+            }
+            return -1;
+        }
+        for (int i = 0; i < token.length(); i++) {
+            if (Character.isWhitespace(token.charAt(i))) {
+                return -1;
+            }
+        }
+        return index + 1;
+    }
+
     static List<String> complete(
             List<DynamicCommandDefinition> definitions,
             String[] args,
@@ -62,28 +129,33 @@ final class DynamicCommandSupport {
         }
 
         DynamicCommandDefinition definition = find(definitions, args);
-        if (definition == null) {
+        if (definition == null || !visible(definition, hasPermission)) {
             return Collections.emptyList();
         }
 
         DynamicCommandNode node = definition.getRoot();
-        int consumedArguments = 0;
-        for (int i = 1; i < args.length - 1; i++) {
-            String token = args[i];
-            if (!node.getChildren().isEmpty()) {
-                DynamicCommandNode child = findChild(node, token);
-                if (child == null) {
-                    return Collections.emptyList();
-                }
-                node = child;
-            } else if (!node.getArguments().isEmpty()) {
-                if (consumedArguments >= node.getArguments().size()) {
-                    return Collections.emptyList();
-                }
-                consumedArguments++;
-            } else {
+        int inputIndex = 1;
+        while (inputIndex < args.length - 1 && !node.getChildren().isEmpty()) {
+            node = findChild(node, args[inputIndex++]);
+            if (node == null) {
                 return Collections.emptyList();
             }
+        }
+
+        int consumedArguments = 0;
+        while (inputIndex < args.length - 1) {
+            if (consumedArguments >= node.getArguments().size()) {
+                return Collections.emptyList();
+            }
+            ArgumentSpec argument = node.getArguments().get(consumedArguments);
+            if (argument.getType() == ArgumentType.GREEDY_STRING) {
+                return Collections.emptyList();
+            }
+            inputIndex = consumeArgument(argument, args, inputIndex, args.length - 1);
+            if (inputIndex < 0) {
+                return Collections.emptyList();
+            }
+            consumedArguments++;
         }
 
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);

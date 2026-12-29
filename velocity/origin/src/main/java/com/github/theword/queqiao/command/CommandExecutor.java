@@ -35,6 +35,8 @@ public class CommandExecutor implements SimpleCommand {
             if (definition.isRequiresPermission()
                     && !invocation.source().hasPermission("queqiao." + definition.getName())) {
                 invocation.source().sendMessage(Component.text("您没有权限执行此命令。"));
+            } else if (!DynamicCommandSupport.isValidInvocation(definition, invocation.arguments())) {
+                invocation.source().sendMessage(Component.text("命令参数或子命令不正确。"));
             }
             return;
         }

@@ -47,6 +47,10 @@ class CommandExecutor(private val runtimeProvider: () -> QueQiaoRuntime?) : TabE
                 commandSender.sendMessage("您没有权限执行此命令。")
                 return false
             }
+            if (!DynamicCommandSupport.isValidInvocation(definition, args)) {
+                commandSender.sendMessage("命令参数或子命令不正确。")
+                return false
+            }
             return true
         }
 
