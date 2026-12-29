@@ -52,6 +52,8 @@ public class QueQiao {
         if (current != null) {
             current.shutdown();
         }
+        runtime = null;
+        platformContext = null;
     }
 
     public static QueQiaoRuntime getRuntime() {

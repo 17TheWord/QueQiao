@@ -1,5 +1,6 @@
 package com.github.theword.queqiao;
 
+import com.github.theword.queqiao.command.CommandExecutor;
 import com.github.theword.queqiao.utils.ForgeTool;
 import io.github.theword.queqiao.core.config.ConfigKeys;
 import io.github.theword.queqiao.core.event.PlayerAchievementEvent;
@@ -81,6 +82,8 @@ public class EventProcessor {
         QueQiaoRuntime runtime = context.getRuntime();
         if (!runtime.getConfig().get(ConfigKeys.SubscribeEvent.PLAYER_COMMAND)) return;
         if (!(event.getSender() instanceof EntityPlayerMP)) return;
+        if (event.getCommand() instanceof CommandExecutor
+                && !CommandExecutor.canForwardDynamic(runtime, event.getSender(), event.getParameters())) return;
 
         StringBuilder commandString = new StringBuilder(event.getCommand().getName());
         for (String parameter : event.getParameters()) {

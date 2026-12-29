@@ -2,20 +2,32 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.SpigotTool;
 import com.google.gson.JsonElement;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.TextComponent;
+import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 /**
  * Spigot 平台上下文：core 与 Spigot 服务端之间的唯一接入点。
@@ -25,6 +37,8 @@ import java.util.UUID;
 public class PlatformContext extends AbstractPlatformContext<Server, BaseComponent[], Player> {
 
     private volatile QueQiaoRuntime runtime;
+
+    private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
 
     public PlatformContext(Server server) {
         super(server);
@@ -36,6 +50,16 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
 
     public QueQiaoRuntime getRuntime() {
         return runtime;
+    }
+
+    public List<DynamicCommandDefinition> getDynamicCommands() {
+        return dynamicCommands;
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        dynamicCommands = Collections.unmodifiableList(new ArrayList<>(definitions));
+        return PlatformResult.success(null);
     }
 
     @Override
@@ -55,7 +79,7 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
 
     @Override
     public Collection<Player> getPlayers() {
-        return new ArrayList<>(server.getOnlinePlayers());
+        return onMainThread(() -> new ArrayList<>(server.getOnlinePlayers()));
     }
 
     @Override
@@ -70,19 +94,23 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
 
     @Override
     public PlayerModel getPlayerModel(Player player) {
-        return SpigotTool.getSpigotPlayer(player);
+        return onMainThread(() -> SpigotTool.getSpigotPlayer(player));
     }
 
     @Override
     public PlatformResult<Void> broadcast(BaseComponent[] component) {
-        server.spigot().broadcast(withPrefix(component));
-        return PlatformResult.success(null);
+        return onMainThreadResult(() -> {
+            server.spigot().broadcast(withPrefix(component));
+            return null;
+        });
     }
 
     @Override
     public PlatformResult<Void> sendPrivateMessage(Player player, BaseComponent[] component) {
-        player.sendMessage(TextComponent.toLegacyText(withPrefix(component)));
-        return PlatformResult.success(null);
+        return onMainThreadResult(() -> {
+            player.spigot().sendMessage(withPrefix(component));
+            return null;
+        });
     }
 
     @Override
@@ -91,18 +119,86 @@ public class PlatformContext extends AbstractPlatformContext<Server, BaseCompone
         String titleText = title == null ? "" : TextComponent.toLegacyText(title);
         String subtitleText = subtitle == null ? "" : TextComponent.toLegacyText(subtitle);
 
-        for (Player player : server.getOnlinePlayers()) {
-            player.sendTitle(titleText, subtitleText, fadeIn, stay, fadeOut);
+        return onMainThreadResult(() -> {
+            for (Player player : server.getOnlinePlayers()) {
+                player.sendTitle(titleText, subtitleText, fadeIn, stay, fadeOut);
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public PlatformResult<Void> sendActionBarComponent(BaseComponent[] component) {
+        return onMainThreadResult(() -> {
+            for (Player player : server.getOnlinePlayers()) {
+                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, component);
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        PlatformResult<Boolean> result = onMainThreadResult(
+                () -> server.dispatchCommand(server.getConsoleSender(), command));
+        if (!result.isSuccess() || !Boolean.TRUE.equals(result.getData())) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
         }
         return PlatformResult.success(null);
     }
 
     @Override
-    public PlatformResult<Void> sendActionBarComponent(BaseComponent[] component) {
-        for (Player player : server.getOnlinePlayers()) {
-            player.spigot().sendMessage(ChatMessageType.ACTION_BAR, component);
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        return onMainThreadResult(() -> {
+            List<WorldModel> worlds = new ArrayList<>();
+            for (World world : server.getWorlds()) {
+                worlds.add(new WorldModel(
+                        world.getName(), dimensionOf(world), world.getFullTime(), world.getTime(),
+                        world.hasStorm(), world.isThundering(), world.getDifficulty().name(),
+                        world.getPlayers().size()));
+            }
+            return worlds;
+        });
+    }
+
+    private static String dimensionOf(World world) {
+        switch (world.getEnvironment()) {
+            case NORMAL:
+                return "minecraft:overworld";
+            case NETHER:
+                return "minecraft:the_nether";
+            case THE_END:
+                return "minecraft:the_end";
+            default:
+                return null;
         }
-        return PlatformResult.success(null);
+    }
+
+    private static <T> T onMainThread(Supplier<T> operation) {
+        if (Bukkit.isPrimaryThread()) {
+            return operation.get();
+        }
+
+        FutureTask<T> task = new FutureTask<>(operation::get);
+        Bukkit.getScheduler().runTask(QueQiao.instance, task);
+        try {
+            return task.get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            task.cancel(false);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("平台操作被中断", e);
+        } catch (ExecutionException | TimeoutException e) {
+            task.cancel(false);
+            throw new IllegalStateException("平台操作失败或超时", e);
+        }
+    }
+
+    private static <T> PlatformResult<T> onMainThreadResult(Supplier<T> operation) {
+        try {
+            return PlatformResult.success(onMainThread(operation));
+        } catch (RuntimeException e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "平台操作失败或超时");
+        }
     }
 
     /**

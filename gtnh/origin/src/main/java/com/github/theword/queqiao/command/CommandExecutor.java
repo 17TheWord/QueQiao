@@ -1,7 +1,9 @@
 package com.github.theword.queqiao.command;
 
+import com.github.theword.queqiao.PlatformContext;
 import com.github.theword.queqiao.QueQiao;
 import io.github.theword.queqiao.core.command.CommandRouter;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.BaseConstant;
 import io.github.theword.queqiao.core.constant.CommandConstant;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
@@ -10,6 +12,7 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.util.ChatComponentText;
 
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 
 public class CommandExecutor extends CommandBase {
@@ -17,6 +20,8 @@ public class CommandExecutor extends CommandBase {
     private QueQiaoRuntime cachedRuntime;
 
     private CommandRouter<ICommandSender> cachedRouter;
+
+    private List<DynamicCommandDefinition> cachedDefinitions;
 
     @Override
     public String getCommandName() {
@@ -38,7 +43,12 @@ public class CommandExecutor extends CommandBase {
         QueQiaoRuntime runtime = QueQiao.getRuntime();
         if (runtime == null) return Collections.emptyList();
 
-        return router(runtime).tabComplete(new ForgeCommandContext(sender), args);
+        List<DynamicCommandDefinition> definitions = dynamicCommands(runtime);
+        ForgeCommandContext context = new ForgeCommandContext(sender);
+        List<String> completions = new ArrayList<>(router(runtime, definitions).tabComplete(context, args));
+        completions.addAll(DynamicCommandSupport.completeArguments(
+                DynamicCommandSupport.find(definitions, args), context, args));
+        return completions;
     }
 
     @Override
@@ -49,20 +59,49 @@ public class CommandExecutor extends CommandBase {
             return;
         }
 
-        router(runtime).execute(new ForgeCommandContext(sender), args);
+        List<DynamicCommandDefinition> definitions = dynamicCommands(runtime);
+        DynamicCommandDefinition dynamic = DynamicCommandSupport.find(definitions, args);
+        if (dynamic != null) {
+            if (!canExecuteDynamic(sender, dynamic)) {
+                sender.addChatMessage(new ChatComponentText("您没有权限执行此命令。"));
+            }
+            // 玩家命令已通过 Forge CommandEvent 转发，无需再次生成事件。
+            return;
+        }
+        router(runtime, definitions).execute(new ForgeCommandContext(sender), args);
+    }
+
+    /**
+     * 旧版 Forge 在根命令通过权限检查后先发布 CommandEvent，再执行子命令。
+     */
+    public static boolean canForwardDynamic(QueQiaoRuntime runtime, ICommandSender sender, String[] args) {
+        DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands(runtime), args);
+        return definition == null || canExecuteDynamic(sender, definition);
+    }
+
+    private static boolean canExecuteDynamic(ICommandSender sender, DynamicCommandDefinition definition) {
+        return !definition.isRequiresPermission()
+                || new ForgeCommandContext(sender).hasPermission(definition.getName());
+    }
+
+    private static List<DynamicCommandDefinition> dynamicCommands(QueQiaoRuntime runtime) {
+        return ((PlatformContext) runtime.getPlatformContext()).getDynamicCommands();
     }
 
     /**
      * 命令路由要求 Runtime 已启动，因此按当前 Runtime 实例惰性创建并缓存。
      */
-    private CommandRouter<ICommandSender> router(QueQiaoRuntime runtime) {
+    private synchronized CommandRouter<ICommandSender> router(
+            QueQiaoRuntime runtime, List<DynamicCommandDefinition> definitions) {
         CommandRouter<ICommandSender> current = cachedRouter;
-        if (current != null && cachedRuntime == runtime) {
+        if (current != null && cachedRuntime == runtime && cachedDefinitions == definitions) {
             return current;
         }
 
         CommandRouter<ICommandSender> created = runtime.createCommandRouter();
+        DynamicCommandSupport.attach(created.getRootCommand(), definitions, runtime.getLogger());
         cachedRuntime = runtime;
+        cachedDefinitions = definitions;
         cachedRouter = created;
         return created;
     }

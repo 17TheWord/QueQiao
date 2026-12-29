@@ -94,6 +94,10 @@ class VanillaPlatformContext : AbstractPlatformContext<Any?, String, String>(nul
         return sender().sendActionBar(component)
     }
 
+    override fun executeConsoleCommand(command: String): PlatformResult<Void> {
+        return PlatformResult.failure(PlatformResultCode.UNSUPPORTED, "独立端没有原生控制台接口，请使用 send_rcon_command")
+    }
+
     private fun sender(): RconMessageSender {
         return sender ?: RconMessageSender(runtime, { runtime?.getMessagePrefixJsonElement()?.let { JsonComponentText.flatten(it) } }, logger)
     }

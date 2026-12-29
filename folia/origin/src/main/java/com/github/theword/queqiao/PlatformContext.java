@@ -2,23 +2,35 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.FoliaTool;
 import com.google.gson.JsonElement;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Folia 平台上下文：core 与 Folia 服务端之间的唯一接入点。
@@ -26,6 +38,8 @@ import java.util.UUID;
 public class PlatformContext extends AbstractPlatformContext<Server, Component, Player> {
 
     private volatile QueQiaoRuntime runtime;
+
+    private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
 
     public PlatformContext(Server server) {
         super(server);
@@ -37,6 +51,16 @@ public class PlatformContext extends AbstractPlatformContext<Server, Component, 
 
     public QueQiaoRuntime getRuntime() {
         return runtime;
+    }
+
+    public List<DynamicCommandDefinition> getDynamicCommands() {
+        return dynamicCommands;
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        dynamicCommands = Collections.unmodifiableList(new ArrayList<>(definitions));
+        return PlatformResult.success(null);
     }
 
     @Override
@@ -71,19 +95,22 @@ public class PlatformContext extends AbstractPlatformContext<Server, Component, 
 
     @Override
     public PlayerModel getPlayerModel(Player player) {
-        return FoliaTool.getFoliaPlayer(player);
+        return onEntityThread(player, () -> FoliaTool.getFoliaPlayer(player));
     }
 
     @Override
     public PlatformResult<Void> broadcast(Component component) {
-        server.sendMessage(withPrefix(component));
-        return PlatformResult.success(null);
+        Component message = withPrefix(component);
+        server.getConsoleSender().sendMessage(message);
+        return forEachPlayer(player -> player.sendMessage(message));
     }
 
     @Override
     public PlatformResult<Void> sendPrivateMessage(Player player, Component component) {
-        player.sendMessage(withPrefix(component));
-        return PlatformResult.success(null);
+        return operationResult(() -> onEntityThread(player, () -> {
+            player.sendMessage(withPrefix(component));
+            return null;
+        }));
     }
 
     @Override
@@ -94,18 +121,136 @@ public class PlatformContext extends AbstractPlatformContext<Server, Component, 
                 Duration.ofMillis(stay * 50L),
                 Duration.ofMillis(fadeOut * 50L)
         );
-        server.showTitle(Title.title(
+        Title value = Title.title(
                 title == null ? Component.empty() : title,
                 subtitle == null ? Component.empty() : subtitle,
                 times
-        ));
-        return PlatformResult.success(null);
+        );
+        return forEachPlayer(player -> player.showTitle(value));
     }
 
     @Override
     public PlatformResult<Void> sendActionBarComponent(Component component) {
-        server.sendActionBar(component);
+        return forEachPlayer(player -> player.sendActionBar(component));
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        PlatformResult<Boolean> result = operationResult(
+                () -> onGlobalThread(() -> server.dispatchCommand(server.getConsoleSender(), command)));
+        if (!result.isSuccess() || !Boolean.TRUE.equals(result.getData())) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
+        }
         return PlatformResult.success(null);
+    }
+
+    @Override
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        return operationResult(() -> {
+            // World time, weather and difficulty are global-region state.
+            List<WorldModel> worlds = onGlobalThread(() -> {
+                List<WorldModel> snapshot = new ArrayList<>();
+                for (World world : server.getWorlds()) {
+                    snapshot.add(new WorldModel(
+                            world.getName(), dimensionOf(world), world.getFullTime(), world.getTime(),
+                            world.hasStorm(), world.isThundering(), world.getDifficulty().name(), null));
+                }
+                return snapshot;
+            });
+            // Player locations belong to their individual entity regions. Only a non-tick thread
+            // may wait for all of them without blocking one region on another.
+            if (!Bukkit.isPrimaryThread() && !Bukkit.isGlobalTickThread()) {
+                for (WorldModel world : worlds) {
+                    world.setPlayerCount(0);
+                }
+                for (Player player : getPlayers()) {
+                    String worldName = onEntityThread(player, () -> player.getWorld().getName());
+                    for (WorldModel world : worlds) {
+                        if (world.getName().equals(worldName)) {
+                            world.setPlayerCount(world.getPlayerCount() + 1);
+                            break;
+                        }
+                    }
+                }
+            }
+            return worlds;
+        });
+    }
+
+    private static String dimensionOf(World world) {
+        switch (world.getEnvironment()) {
+            case NORMAL:
+                return "minecraft:overworld";
+            case NETHER:
+                return "minecraft:the_nether";
+            case THE_END:
+                return "minecraft:the_end";
+            default:
+                return null;
+        }
+    }
+
+    private PlatformResult<Void> forEachPlayer(Consumer<Player> operation) {
+        return operationResult(() -> {
+            for (Player player : getPlayers()) {
+                onEntityThread(player, () -> {
+                    operation.accept(player);
+                    return null;
+                });
+            }
+            return null;
+        });
+    }
+
+    private static <T> T onGlobalThread(Supplier<T> operation) {
+        if (Bukkit.isGlobalTickThread()) {
+            return operation.get();
+        }
+        rejectCrossRegionWait();
+
+        FutureTask<T> task = new FutureTask<>(operation::get);
+        Bukkit.getGlobalRegionScheduler().execute(QueQiao.instance, task);
+        return await(task);
+    }
+
+    private static <T> T onEntityThread(Player player, Supplier<T> operation) {
+        if (Bukkit.isOwnedByCurrentRegion(player)) {
+            return operation.get();
+        }
+        rejectCrossRegionWait();
+
+        FutureTask<T> task = new FutureTask<>(operation::get);
+        if (!player.getScheduler().execute(QueQiao.instance, task, () -> task.cancel(false), 1L)) {
+            task.cancel(false);
+        }
+        return await(task);
+    }
+
+    private static void rejectCrossRegionWait() {
+        if (Bukkit.isPrimaryThread() || Bukkit.isGlobalTickThread()) {
+            throw new IllegalStateException("不能阻塞区域线程以等待另一个区域");
+        }
+    }
+
+    private static <T> T await(FutureTask<T> task) {
+        try {
+            return task.get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            task.cancel(false);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("平台操作被中断", e);
+        } catch (ExecutionException | TimeoutException e) {
+            task.cancel(false);
+            throw new IllegalStateException("平台操作失败或超时", e);
+        }
+    }
+
+    private static <T> PlatformResult<T> operationResult(Supplier<T> operation) {
+        try {
+            return PlatformResult.success(operation.get());
+        } catch (RuntimeException e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "平台操作失败或超时");
+        }
     }
 
     /**

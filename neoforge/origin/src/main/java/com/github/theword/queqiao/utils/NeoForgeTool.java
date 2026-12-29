@@ -19,6 +19,7 @@ public class NeoForgeTool {
         PlayerModel player = new PlayerModel();
         player.setNickname(neoForgePlayer.getName().getString());
         player.setUuid(neoForgePlayer.getUUID());
+        player.setWorld(neoForgePlayer.serverLevel().dimension().location().toString());
         player.setAddress(neoForgePlayer.getIpAddress());
         player.setHealth((double) neoForgePlayer.getHealth());
         player.setMaxHealth((double) neoForgePlayer.getMaxHealth());

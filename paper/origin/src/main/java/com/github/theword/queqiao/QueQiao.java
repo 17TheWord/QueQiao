@@ -32,7 +32,11 @@ public final class QueQiao extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new EventProcessor(this::getPlatformContext), this);
 
         PluginCommand command = getCommand(BaseConstant.COMMAND_HEADER);
-        if (command != null) command.setExecutor(new CommandExecutor(this::getRuntime));
+        if (command != null) {
+            CommandExecutor executor = new CommandExecutor(this::getRuntime);
+            command.setExecutor(executor);
+            command.setTabCompleter(executor);
+        }
     }
 
     @Override

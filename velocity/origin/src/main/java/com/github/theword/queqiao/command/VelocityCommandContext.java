@@ -1,6 +1,9 @@
 package com.github.theword.queqiao.command;
 
 import io.github.theword.queqiao.core.command.CommandExecutionContext;
+import io.github.theword.queqiao.core.event.model.PlayerModel;
+import com.github.theword.queqiao.utils.VelocityTool;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.command.CommandSource;
 import net.kyori.adventure.text.Component;
 
@@ -16,6 +19,11 @@ public final class VelocityCommandContext extends CommandExecutionContext<Comman
     @Override
     public void reply(String message) {
         nativeSource.sendMessage(Component.text(message));
+    }
+
+    @Override
+    public PlayerModel getPlayerModel() {
+        return nativeSource instanceof Player ? VelocityTool.getVelocityPlayer((Player) nativeSource) : null;
     }
 
     @Override

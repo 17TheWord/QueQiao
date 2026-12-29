@@ -37,6 +37,7 @@ public class FoliaTool {
         PlayerModel playerModel = new PlayerModel();
         playerModel.setNickname(foliaPlayer.getName());
         playerModel.setUuid(foliaPlayer.getUniqueId());
+        playerModel.setWorld(foliaPlayer.getWorld().getName());
 
         if (foliaPlayer.getAddress() != null)
             playerModel.setAddress(foliaPlayer.getAddress().getHostString());

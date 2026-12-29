@@ -45,6 +45,7 @@ public class FabricTool {
 
         player.setNickname(fabricPlayer.getName().getString());
         player.setUuid(fabricPlayer.getUuid());
+        player.setWorld(fabricPlayer.getCommandSource().getWorld().getRegistryKey().getValue().toString());
         player.setAddress(fabricPlayer.getIp());
 
         player.setHealth((double) fabricPlayer.getHealth());

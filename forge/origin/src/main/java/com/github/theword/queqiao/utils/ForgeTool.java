@@ -37,6 +37,7 @@ public class ForgeTool {
         PlayerModel playerModel = new PlayerModel();
         playerModel.setNickname(forgeServerPlayer.getName().getString());
         playerModel.setUuid(forgeServerPlayer.getUUID());
+        playerModel.setWorld(forgeServerPlayer.createCommandSourceStack().getLevel().dimension().location().toString());
         playerModel.setAddress(forgeServerPlayer.getIpAddress());
         playerModel.setHealth((double) forgeServerPlayer.getHealth());
         playerModel.setMaxHealth((double) forgeServerPlayer.getMaxHealth());

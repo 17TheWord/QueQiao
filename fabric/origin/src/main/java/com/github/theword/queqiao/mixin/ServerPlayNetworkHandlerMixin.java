@@ -6,6 +6,12 @@ import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 // IF > fabric-1.18.2
 //import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
 // END IF
+// IF >= fabric-1.20.1
+//import net.minecraft.network.message.LastSeenMessageList;
+// END IF
+// IF >= fabric-1.21
+//import net.minecraft.network.packet.c2s.play.ChatCommandSignedC2SPacket;
+// END IF
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,9 +40,24 @@ public class ServerPlayNetworkHandlerMixin {
         PlayerChatCallback.EVENT.invoker().onChat(player, message);
     }
 
-    // IF > fabric-1.18.2
-//    @Inject(method = "onCommandExecution", at = @At("HEAD"))
-//    private void onCommandExecution(CommandExecutionC2SPacket packet, CallbackInfo ci) {
+    // IF >= fabric-1.21
+//    @Inject(method = "executeCommand", at = @At("HEAD"))
+//    private void executeCommand(String input, CallbackInfo ci) {
+//        PlayerCommandCallback.EVENT.invoker().onCommand(player, input);
+//    }
+//
+//    @Inject(method = "handleCommandExecution", at = @At("HEAD"))
+//    private void handleSignedCommand(ChatCommandSignedC2SPacket packet, LastSeenMessageList lastSeenMessages, CallbackInfo ci) {
+//        PlayerCommandCallback.EVENT.invoker().onCommand(player, packet.command());
+//    }
+    // ELSE IF >= fabric-1.20.1
+//    @Inject(method = "handleCommandExecution", at = @At("HEAD"))
+//    private void handleCommandExecution(CommandExecutionC2SPacket packet, LastSeenMessageList lastSeenMessages, CallbackInfo ci) {
+//        PlayerCommandCallback.EVENT.invoker().onCommand(player, packet.command());
+//    }
+    // ELSE IF > fabric-1.18.2
+//    @Inject(method = "handleCommandExecution", at = @At("HEAD"))
+//    private void handleCommandExecution(CommandExecutionC2SPacket packet, CallbackInfo ci) {
 //        PlayerCommandCallback.EVENT.invoker().onCommand(player, packet.command());
 //    }
     // ELSE IF fabric-1.18.2

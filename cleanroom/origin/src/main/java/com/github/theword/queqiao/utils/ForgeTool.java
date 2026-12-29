@@ -18,6 +18,7 @@ public class ForgeTool {
         PlayerModel playerModel = new PlayerModel();
         playerModel.setNickname(forgeServerPlayer.getName());
         playerModel.setUuid(forgeServerPlayer.getUniqueID());
+        playerModel.setWorld(worldName(forgeServerPlayer.dimension));
         playerModel.setAddress(forgeServerPlayer.getPlayerIP());
         playerModel.setHealth((double) forgeServerPlayer.getHealth());
         playerModel.setMaxHealth((double) forgeServerPlayer.getMaxHealth());
@@ -30,6 +31,10 @@ public class ForgeTool {
         playerModel.setY(forgeServerPlayer.posY);
         playerModel.setZ(forgeServerPlayer.posZ);
         return playerModel;
+    }
+
+    public static String worldName(int dimension) {
+        return Integer.toString(dimension);
     }
 
     public static AchievementModel getForgeAchievement(PlatformContext context, String nickname, Advancement advancement) {

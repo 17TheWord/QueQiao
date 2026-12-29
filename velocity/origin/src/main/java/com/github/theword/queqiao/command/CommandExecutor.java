@@ -1,11 +1,11 @@
 package com.github.theword.queqiao.command;
 
-import io.github.theword.queqiao.core.command.CommandRouter;
-import io.github.theword.queqiao.core.constant.BaseConstant;
-import io.github.theword.queqiao.core.constant.CommandConstant;
-import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
+import com.github.theword.queqiao.PlatformContext;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import io.github.theword.queqiao.core.command.CommandRouter;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
+import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.kyori.adventure.text.Component;
 
 import java.util.Collections;
@@ -27,10 +27,20 @@ public class CommandExecutor implements SimpleCommand {
     @Override
     public void execute(Invocation invocation) {
         QueQiaoRuntime runtime = runtimeSupplier.get();
-        if (runtime == null) {
-            invocation.source().sendMessage(Component.text(CommandConstant.RUNTIME_NOT_READY));
+        if (runtime == null) return;
+
+        List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
+        DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, invocation.arguments());
+        if (definition != null) {
+            if (definition.isRequiresPermission()
+                    && !invocation.source().hasPermission("queqiao." + definition.getName())) {
+                invocation.source().sendMessage(Component.text("您没有权限执行此命令。"));
+            } else if (!DynamicCommandSupport.isValidInvocation(definition, invocation.arguments())) {
+                invocation.source().sendMessage(Component.text("命令参数或子命令不正确。"));
+            }
             return;
         }
+
         router(runtime).execute(new VelocityCommandContext(invocation.source()), invocation.arguments());
     }
 
@@ -39,18 +49,24 @@ public class CommandExecutor implements SimpleCommand {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return Collections.emptyList();
 
-        return router(runtime).tabComplete(new VelocityCommandContext(invocation.source()), invocation.arguments());
+        List<String> completions = router(runtime).tabComplete(
+                new VelocityCommandContext(invocation.source()), invocation.arguments());
+        List<String> dynamic = DynamicCommandSupport.complete(
+                dynamicCommands(runtime), invocation.arguments(), invocation.source()::hasPermission);
+        return DynamicCommandSupport.merge(completions, dynamic);
     }
 
-    @Override
-    public boolean hasPermission(final Invocation invocation) {
-        return invocation.source().hasPermission(BaseConstant.COMMAND_HEADER);
+    private static List<DynamicCommandDefinition> dynamicCommands(QueQiaoRuntime runtime) {
+        if (!(runtime.getPlatformContext() instanceof PlatformContext)) {
+            return Collections.emptyList();
+        }
+        return ((PlatformContext) runtime.getPlatformContext()).getDynamicCommands();
     }
 
     /**
      * 命令路由要求 Runtime 已启动，因此按当前 Runtime 实例惰性创建并缓存。
      */
-    private CommandRouter<CommandSource> router(QueQiaoRuntime runtime) {
+    private synchronized CommandRouter<CommandSource> router(QueQiaoRuntime runtime) {
         CommandRouter<CommandSource> current = cachedRouter;
         if (current != null && cachedRuntime == runtime) {
             return current;

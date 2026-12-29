@@ -2,11 +2,17 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.FabricTool;
 import com.google.gson.JsonElement;
+import com.github.theword.queqiao.command.CommandExecutor;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
+import io.github.theword.queqiao.core.event.model.ServerPerformance;
+import io.github.theword.queqiao.core.event.model.TpsInformation;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
@@ -18,6 +24,7 @@ import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 //import net.minecraft.network.MessageType;
 // END IF
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 // IF < fabric-1.19
@@ -36,6 +43,11 @@ import net.minecraft.text.Text;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.UUID;
 
 /**
@@ -141,6 +153,85 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Te
 //        sendPacket(new GameMessageS2CPacket(component, MessageType.GAME_INFO, UUID.randomUUID()));
         // END IF
         return PlatformResult.success(null);
+    }
+
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        return onServerThread(() -> {
+            // IF >= fabric-1.21.11
+//            server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
+            // ELSE IF >= fabric-1.19.2
+//            server.getCommandManager().executeWithPrefix(server.getCommandSource(), command);
+            // ELSE
+//            server.getCommandManager().execute(server.getCommandSource(), command);
+            // END IF
+            return PlatformResult.success(null);
+        }, "执行控制台命令");
+    }
+
+    @Override
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        return onServerThread(() -> {
+            List<WorldModel> worlds = new ArrayList<>();
+            for (ServerWorld world : server.getWorlds()) {
+                String dimension = world.getRegistryKey().getValue().toString();
+                worlds.add(new WorldModel(dimension, dimension, world.getTime(), world.getTimeOfDay(),
+                        world.isRaining(), world.isThundering(), world.getDifficulty().name().toLowerCase(Locale.ROOT), world.getPlayers().size()));
+            }
+            return PlatformResult.success(worlds);
+        }, "读取世界状态");
+    }
+
+    @Override
+    public PlatformResult<ServerPerformance> getServerPerformance() {
+        return onServerThread(() -> {
+            // IF >= fabric-1.20.4
+//            long[] tickTimes = server.getTickTimes();
+            // ELSE
+//            long[] tickTimes = server.lastTickLengths;
+            // END IF
+            long total = 0;
+            int count = 0;
+            for (long tickTime : tickTimes) {
+                if (tickTime > 0) {
+                    total += tickTime;
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return PlatformResult.failure(PlatformResultCode.FAILED, "暂无服务器 tick 时间样本");
+            }
+            double mspt = (double) total / count / 1_000_000.0;
+            double tps = Math.min(20.0, 1000.0 / mspt);
+            return PlatformResult.success(new ServerPerformance(new TpsInformation(tps, null, null), mspt));
+        }, "读取服务器性能");
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        return CommandExecutor.syncDynamicCommands(server, definitions);
+    }
+
+    private <T> PlatformResult<T> onServerThread(Supplier<PlatformResult<T>> operation, String description) {
+        try {
+            if (server.isOnThread()) {
+                return operation.get();
+            }
+            FutureTask<PlatformResult<T>> pending = new FutureTask<>(operation::get);
+            server.execute(pending);
+            try {
+                return pending.get(5, TimeUnit.SECONDS);
+            } finally {
+                pending.cancel(false);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PlatformResult.failure(PlatformResultCode.FAILED, description + "被中断");
+        } catch (Exception e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED,
+                    description + "失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
     }
 
     /**

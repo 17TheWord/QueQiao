@@ -1,13 +1,17 @@
 package com.github.theword.queqiao.command;
 
+import com.github.theword.queqiao.utils.ForgeTool;
 import io.github.theword.queqiao.core.command.CommandExecutionContext;
+import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.constant.CommandConstant;
 
 // IF > forge-1.16.5
 //import net.minecraft.commands.CommandSourceStack;
+//import net.minecraft.server.level.ServerPlayer;
 //import net.minecraft.network.chat.Component;
 // ELSE
 //import net.minecraft.command.CommandSource;
+//import net.minecraft.entity.player.ServerPlayerEntity;
 //import net.minecraft.util.text.StringTextComponent;
 // END IF
 
@@ -45,5 +49,21 @@ public final class ForgeCommandContext extends CommandExecutionContext<Object> {
         // ELSE
 //        return ((CommandSource) nativeSource).hasPermission(CommandConstant.MOD_PERMISSION_LEVEL);
         // END IF
+    }
+
+    @Override
+    public PlayerModel getPlayerModel() {
+        // IF > forge-1.16.5
+//        Object entity = ((CommandSourceStack) nativeSource).getEntity();
+//        if (entity instanceof ServerPlayer) {
+//            return ForgeTool.getForgePlayer((ServerPlayer) entity);
+//        }
+        // ELSE
+//        Object entity = ((CommandSource) nativeSource).getEntity();
+//        if (entity instanceof ServerPlayerEntity) {
+//            return ForgeTool.getForgePlayer((ServerPlayerEntity) entity);
+//        }
+        // END IF
+        return null;
     }
 }

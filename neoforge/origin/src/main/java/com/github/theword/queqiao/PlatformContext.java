@@ -2,11 +2,17 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.NeoForgeTool;
 import com.google.gson.JsonElement;
+import com.github.theword.queqiao.command.CommandExecutor;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
+import io.github.theword.queqiao.core.event.model.ServerPerformance;
+import io.github.theword.queqiao.core.event.model.TpsInformation;
+import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -19,9 +25,15 @@ import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.UUID;
 
 /**
@@ -112,6 +124,75 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Co
     public PlatformResult<Void> sendActionBarComponent(Component component) {
         sendPacket(new ClientboundSetActionBarTextPacket(component));
         return PlatformResult.success(null);
+    }
+
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        return onServerThread(() -> {
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+            return PlatformResult.success(null);
+        }, "执行控制台命令");
+    }
+
+    @Override
+    public PlatformResult<List<WorldModel>> getWorlds() {
+        return onServerThread(() -> {
+            List<WorldModel> worlds = new ArrayList<>();
+            for (ServerLevel world : server.getAllLevels()) {
+                String dimension = world.dimension().location().toString();
+                worlds.add(new WorldModel(dimension, dimension, world.getGameTime(), world.getDayTime(),
+                        world.isRaining(), world.isThundering(), world.getDifficulty().name().toLowerCase(Locale.ROOT), world.players().size()));
+            }
+            return PlatformResult.success(worlds);
+        }, "读取世界状态");
+    }
+
+    @Override
+    public PlatformResult<ServerPerformance> getServerPerformance() {
+        return onServerThread(() -> {
+            long[] tickTimes = server.getTickTimesNanos();
+            long total = 0;
+            int count = 0;
+            for (long tickTime : tickTimes) {
+                if (tickTime > 0) {
+                    total += tickTime;
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return PlatformResult.failure(PlatformResultCode.FAILED, "暂无服务器 tick 时间样本");
+            }
+            double mspt = (double) total / count / 1_000_000.0;
+            double tps = Math.min(20.0, 1000.0 / mspt);
+            return PlatformResult.success(new ServerPerformance(new TpsInformation(tps, null, null), mspt));
+        }, "读取服务器性能");
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        return CommandExecutor.syncDynamicCommands(server, definitions);
+    }
+
+    private <T> PlatformResult<T> onServerThread(Supplier<PlatformResult<T>> operation, String description) {
+        try {
+            if (server.isSameThread()) {
+                return operation.get();
+            }
+            FutureTask<PlatformResult<T>> pending = new FutureTask<>(operation::get);
+            server.execute(pending);
+            try {
+                return pending.get(5, TimeUnit.SECONDS);
+            } finally {
+                pending.cancel(false);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PlatformResult.failure(PlatformResultCode.FAILED, description + "被中断");
+        } catch (Exception e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED,
+                    description + "失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
     }
 
     /**

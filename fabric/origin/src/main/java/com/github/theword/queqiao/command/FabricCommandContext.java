@@ -2,7 +2,9 @@ package com.github.theword.queqiao.command;
 
 import com.github.theword.queqiao.utils.FabricTool;
 import io.github.theword.queqiao.core.command.CommandExecutionContext;
+import io.github.theword.queqiao.core.event.model.PlayerModel;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 
 /**
@@ -27,5 +29,13 @@ public final class FabricCommandContext extends CommandExecutionContext<ServerCo
     public boolean hasPermission(String permission) {
         // MOD 端无权限节点，统一按权限等级判定
         return FabricTool.permissionCheck(nativeSource);
+    }
+
+    @Override
+    public PlayerModel getPlayerModel() {
+        if (nativeSource.getEntity() instanceof ServerPlayerEntity) {
+            return FabricTool.getFabricPlayer((ServerPlayerEntity) nativeSource.getEntity());
+        }
+        return null;
     }
 }

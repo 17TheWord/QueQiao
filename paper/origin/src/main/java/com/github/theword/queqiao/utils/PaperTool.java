@@ -23,6 +23,7 @@ public class PaperTool {
         PlayerModel playerModel = new PlayerModel();
         playerModel.setNickname(player.getName());
         playerModel.setUuid(player.getUniqueId());
+        playerModel.setWorld(player.getWorld().getName());
         playerModel.setOp(player.isOp());
         playerModel.setHealth(player.getHealth());
         playerModel.setExperienceLevel(player.getLevel());

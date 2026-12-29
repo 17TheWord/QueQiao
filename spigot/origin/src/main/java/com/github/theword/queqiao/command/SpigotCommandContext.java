@@ -1,6 +1,9 @@
 package com.github.theword.queqiao.command;
 
 import io.github.theword.queqiao.core.command.CommandExecutionContext;
+import io.github.theword.queqiao.core.event.model.PlayerModel;
+import com.github.theword.queqiao.utils.SpigotTool;
+import org.bukkit.entity.Player;
 import org.bukkit.command.CommandSender;
 
 /**
@@ -15,6 +18,11 @@ public final class SpigotCommandContext extends CommandExecutionContext<CommandS
     @Override
     public void reply(String message) {
         nativeSource.sendMessage(message);
+    }
+
+    @Override
+    public PlayerModel getPlayerModel() {
+        return nativeSource instanceof Player ? SpigotTool.getSpigotPlayer((Player) nativeSource) : null;
     }
 
     @Override

@@ -2,10 +2,12 @@ package com.github.theword.queqiao;
 
 import com.github.theword.queqiao.utils.VelocityTool;
 import com.google.gson.JsonElement;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
 import io.github.theword.queqiao.core.platform.PlatformResult;
+import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -15,7 +17,13 @@ import net.kyori.adventure.title.Title;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Velocity 平台上下文：core 与 Velocity 代理之间的唯一接入点。
@@ -27,6 +35,8 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
      */
     private volatile QueQiaoRuntime runtime;
 
+    private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
+
     public PlatformContext(ProxyServer server) {
         super(server);
     }
@@ -37,6 +47,16 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
 
     public QueQiaoRuntime getRuntime() {
         return runtime;
+    }
+
+    public List<DynamicCommandDefinition> getDynamicCommands() {
+        return dynamicCommands;
+    }
+
+    @Override
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        dynamicCommands = Collections.unmodifiableList(new ArrayList<>(definitions));
+        return PlatformResult.success(null);
     }
 
     @Override
@@ -106,6 +126,27 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
     public PlatformResult<Void> sendActionBarComponent(Component component) {
         server.sendActionBar(component);
         return PlatformResult.success(null);
+    }
+
+    @Override
+    public PlatformResult<Void> executeConsoleCommand(String command) {
+        CompletableFuture<Boolean> execution;
+        try {
+            execution = server.getCommandManager().executeAsync(server.getConsoleCommandSource(), command);
+        } catch (RuntimeException e) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
+        }
+        try {
+            if (Boolean.TRUE.equals(execution.get(5, TimeUnit.SECONDS))) {
+                return PlatformResult.success(null);
+            }
+        } catch (InterruptedException e) {
+            execution.cancel(false);
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            execution.cancel(false);
+        }
+        return PlatformResult.failure(PlatformResultCode.FAILED, "命令执行失败");
     }
 
     /**

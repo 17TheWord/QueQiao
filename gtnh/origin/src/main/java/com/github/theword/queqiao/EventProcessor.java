@@ -1,7 +1,9 @@
 package com.github.theword.queqiao;
 
+import com.github.theword.queqiao.command.CommandExecutor;
 import com.github.theword.queqiao.utils.ForgeTool;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
 import io.github.theword.queqiao.core.config.ConfigKeys;
@@ -34,6 +36,13 @@ public class EventProcessor {
 
     public EventProcessor(Supplier<PlatformContext> contextSupplier) {
         this.contextSupplier = contextSupplier;
+    }
+
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        PlatformContext context = currentContext();
+        if (context != null) context.drainServerTasks();
     }
 
     @SubscribeEvent
@@ -82,6 +91,8 @@ public class EventProcessor {
         QueQiaoRuntime runtime = context.getRuntime();
         if (!runtime.getConfig().get(ConfigKeys.SubscribeEvent.PLAYER_COMMAND)) return;
         if (!(event.sender instanceof EntityPlayerMP)) return;
+        if (event.command instanceof CommandExecutor
+                && !CommandExecutor.canForwardDynamic(runtime, event.sender, event.parameters)) return;
 
         StringBuilder commandString = new StringBuilder(event.command.getCommandName());
         for (String parameter : event.parameters) {

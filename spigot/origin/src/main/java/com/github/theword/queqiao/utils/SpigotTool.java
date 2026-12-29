@@ -20,6 +20,7 @@ public class SpigotTool {
         PlayerModel playerModel = new PlayerModel();
         playerModel.setNickname(player.getName());
         playerModel.setUuid(player.getUniqueId());
+        playerModel.setWorld(player.getWorld().getName());
         playerModel.setOp(player.isOp());
         playerModel.setHealth(player.getHealth());
         AttributeInstance maxHealth = player.getAttribute(Attribute.GENERIC_MAX_HEALTH);

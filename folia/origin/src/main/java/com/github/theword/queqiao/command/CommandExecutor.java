@@ -1,6 +1,8 @@
 package com.github.theword.queqiao.command;
 
+import com.github.theword.queqiao.PlatformContext;
 import io.github.theword.queqiao.core.command.CommandRouter;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.constant.CommandConstant;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import org.bukkit.command.Command;
@@ -31,6 +33,18 @@ public class CommandExecutor implements TabExecutor {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return false;
 
+        List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
+        DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, args);
+        if (definition != null) {
+            if (definition.isRequiresPermission()
+                    && !commandSender.hasPermission("queqiao." + definition.getName())) {
+                commandSender.sendMessage("您没有权限执行此命令。");
+            } else if (!DynamicCommandSupport.isValidInvocation(definition, args)) {
+                commandSender.sendMessage("命令参数或子命令不正确。");
+            }
+            return true;
+        }
+
         int result = router(runtime).execute(new FoliaCommandContext(commandSender), args);
         return result == CommandConstant.SUCCESS_SIGNAL;
     }
@@ -41,10 +55,23 @@ public class CommandExecutor implements TabExecutor {
         QueQiaoRuntime runtime = runtimeSupplier.get();
         if (runtime == null) return Collections.emptyList();
 
-        return router(runtime).tabComplete(new FoliaCommandContext(commandSender), args);
+        List<String> completions = router(runtime).tabComplete(new FoliaCommandContext(commandSender), args);
+        List<String> dynamic = DynamicCommandSupport.complete(
+                dynamicCommands(runtime), args, commandSender::hasPermission);
+        return DynamicCommandSupport.merge(completions, dynamic);
     }
 
-    private CommandRouter<CommandSender> router(QueQiaoRuntime runtime) {
+    private static List<DynamicCommandDefinition> dynamicCommands(QueQiaoRuntime runtime) {
+        if (!(runtime.getPlatformContext() instanceof PlatformContext)) {
+            return Collections.emptyList();
+        }
+        return ((PlatformContext) runtime.getPlatformContext()).getDynamicCommands();
+    }
+
+    /**
+     * 命令路由要求 Runtime 已启动，因此按当前 Runtime 实例惰性创建并缓存。
+     */
+    private synchronized CommandRouter<CommandSender> router(QueQiaoRuntime runtime) {
         CommandRouter<CommandSender> current = cachedRouter;
         if (current != null && cachedRuntime == runtime) {
             return current;
