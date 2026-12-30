@@ -93,7 +93,7 @@ public class EventProcessor {
         String command = runtime.utils.isIgnoredCommand(event.getParseResults().getReader().getString());
         if (command.isEmpty()) return;
 
-        String rawMessage = event.getParseResults().getContext().toString();
+        String rawMessage = event.getParseResults().getReader().getString();
 
         PlayerModel player;
         try {

@@ -100,7 +100,7 @@ public class EventProcessor {
             return;
         }
 
-        runtime.sendEvent(new PlayerCommandEvent(player, "", parseResults.getContext().toString(), command));
+        runtime.sendEvent(new PlayerCommandEvent(player, "", parseResults.getReader().getString(), command));
     }
 
     @SubscribeEvent

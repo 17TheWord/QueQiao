@@ -1,0 +1,12 @@
+// Apply only to the Minecraft JavaExec task, never to Gradle's own JVM.
+gradle.projectsEvaluated {
+    def port = rootProject.providers.gradleProperty('qqFaultJdwpPort').orNull
+    if (port == null || !(port ==~ /[0-9]+/)) {
+        throw new GradleException('Pass -PqqFaultJdwpPort=<loopback port>')
+    }
+    def task = rootProject.tasks.named('runServer').get()
+    if (!(task instanceof JavaExec)) {
+        throw new GradleException('runServer is not JavaExec; refusing to enable JDWP')
+    }
+    task.jvmArgs("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${port}")
+}

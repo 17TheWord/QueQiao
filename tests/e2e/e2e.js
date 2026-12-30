@@ -329,6 +329,17 @@ async function testEvents(ws) {
     record('queqiao 命令进入 player_command 广播', !!cmdEvt,
       cmdEvt ? `command=${cmdEvt.command}` : '未捕获');
 
+    const loader = arg('loader', '');
+    if (['forge', 'neoforge'].includes(loader)) {
+      const expectedRaw = `queqiao callback ${callbackToken}`;
+      // Brigadier reader 可能保留输入开头的斜杠。
+      const rawMatches = !!cmdEvt && (cmdEvt.raw_message === expectedRaw
+        || cmdEvt.raw_message === '/' + expectedRaw);
+      record('player_command raw_message 保留平台原文',
+        rawMatches,
+        cmdEvt ? `raw_message=${cmdEvt.raw_message}` : '未捕获');
+    }
+
     // 动态命令：平台同步后应能在 /queqiao 下执行，并照常进入 player_command 广播
     bot.chat('/queqiao e2edyn alpha');
     await sleep(2500);
