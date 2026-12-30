@@ -41,6 +41,10 @@ class CommandExecutor(private val runtimeProvider: () -> QueQiaoRuntime?) : TabE
         val dynamicCommands = dynamicCommands(runtime)
         val definition = DynamicCommandSupport.find(dynamicCommands, args)
         if (definition != null) {
+            if (!(runtime.platformContext as PlatformContext).isDynamicCommandActive(definition)) {
+                commandSender.sendMessage("动态命令已失效。")
+                return false
+            }
             if (definition.isRequiresPermission
                 && !commandSender.hasPermission("queqiao.${definition.name}")
             ) {

@@ -26,6 +26,17 @@ import org.bukkit.entity.Player
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.function.BooleanSupplier
+import java.util.function.Predicate
+
+/** 0.8.1/0.8.2 过渡期的提交重载，升级依赖后可移除该兼容接口。 */
+interface DynamicCommandSyncCompatibility {
+    fun syncDynamicCommands(
+        definitions: List<DynamicCommandDefinition>,
+        canCommit: BooleanSupplier,
+        isActive: Predicate<DynamicCommandDefinition>
+    ): PlatformResult<Void>
+}
 
 /**
  * Paper 平台上下文：core 与 Paper 服务端之间的唯一接入点。
@@ -34,7 +45,7 @@ import java.util.concurrent.TimeUnit
  * 而 Bukkit 的部分 API 要求主线程；本实现只使用线程安全的发送接口。
  */
 class PlatformContext(server: Server) :
-    AbstractPlatformContext<Server, Component, Player>(server) {
+    AbstractPlatformContext<Server, Component, Player>(server), DynamicCommandSyncCompatibility {
 
     /**
      * 由 [QueQiao] 在 Runtime 创建后回填，用于读取消息前缀。
@@ -43,15 +54,39 @@ class PlatformContext(server: Server) :
         private set
 
     @Volatile
-    var dynamicCommands: List<DynamicCommandDefinition> = emptyList()
-        private set
+    private var dynamicCommandSnapshot: List<DynamicCommandDefinition> = emptyList()
+
+    @Volatile
+    private var dynamicCommandActive: Predicate<DynamicCommandDefinition> = Predicate { true }
+
+    val dynamicCommands: List<DynamicCommandDefinition>
+        get() {
+            val current = dynamicCommandSnapshot
+            val active = dynamicCommandActive
+            return if (current.all { active.test(it) }) current else current.filter { active.test(it) }
+        }
+
+    fun isDynamicCommandActive(definition: DynamicCommandDefinition): Boolean =
+        dynamicCommandSnapshot.contains(definition) && dynamicCommandActive.test(definition)
 
     fun bindRuntime(runtime: QueQiaoRuntime) {
         this.runtime = runtime
     }
 
-    override fun syncDynamicCommands(definitions: List<DynamicCommandDefinition>): PlatformResult<Void> {
-        dynamicCommands = definitions.toList()
+    override fun syncDynamicCommands(definitions: List<DynamicCommandDefinition>): PlatformResult<Void> =
+        syncDynamicCommands(definitions, BooleanSupplier { true }, Predicate { true })
+
+    @Synchronized
+    override fun syncDynamicCommands(
+        definitions: List<DynamicCommandDefinition>,
+        canCommit: BooleanSupplier,
+        isActive: Predicate<DynamicCommandDefinition>
+    ): PlatformResult<Void> {
+        if (!canCommit.asBoolean) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "动态命令同步已失效")
+        }
+        dynamicCommandActive = isActive
+        dynamicCommandSnapshot = definitions.toList()
         return PlatformResult.success<Void>(null)
     }
 

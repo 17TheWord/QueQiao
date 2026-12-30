@@ -32,6 +32,10 @@ public class CommandExecutor implements SimpleCommand {
         List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
         DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, invocation.arguments());
         if (definition != null) {
+            if (!((PlatformContext) runtime.getPlatformContext()).isDynamicCommandActive(definition)) {
+                invocation.source().sendMessage(Component.text("动态命令已失效。"));
+                return;
+            }
             if (definition.isRequiresPermission()
                     && !invocation.source().hasPermission("queqiao." + definition.getName())) {
                 invocation.source().sendMessage(Component.text("您没有权限执行此命令。"));

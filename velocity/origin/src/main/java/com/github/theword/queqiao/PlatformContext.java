@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -34,6 +36,7 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
     private volatile QueQiaoRuntime runtime;
 
     private volatile List<DynamicCommandDefinition> dynamicCommands = Collections.emptyList();
+    private volatile Predicate<DynamicCommandDefinition> dynamicCommandActive = definition -> true;
 
     public PlatformContext(ProxyServer server) {
         super(server);
@@ -48,11 +51,37 @@ public class PlatformContext extends AbstractPlatformContext<ProxyServer, Compon
     }
 
     public List<DynamicCommandDefinition> getDynamicCommands() {
-        return dynamicCommands;
+        List<DynamicCommandDefinition> current = dynamicCommands;
+        Predicate<DynamicCommandDefinition> active = dynamicCommandActive;
+        if (current.stream().allMatch(active)) {
+            return current;
+        }
+        List<DynamicCommandDefinition> result = new ArrayList<>();
+        for (DynamicCommandDefinition definition : current) {
+            if (active.test(definition)) {
+                result.add(definition);
+            }
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    public boolean isDynamicCommandActive(DynamicCommandDefinition definition) {
+        return dynamicCommands.contains(definition) && dynamicCommandActive.test(definition);
     }
 
     @Override
     public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
+        return syncDynamicCommands(definitions, () -> true, definition -> true);
+    }
+
+    // Core 0.8.2：在同一提交边界检查同步是否过期并发布快照。
+    public synchronized PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions,
+                                                                 BooleanSupplier canCommit,
+                                                                 Predicate<DynamicCommandDefinition> isActive) {
+        if (!canCommit.getAsBoolean()) {
+            return PlatformResult.failure(PlatformResultCode.FAILED, "动态命令同步已失效");
+        }
+        dynamicCommandActive = isActive;
         dynamicCommands = definitions == null
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(definitions));

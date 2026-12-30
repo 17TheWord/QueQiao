@@ -30,6 +30,8 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -163,6 +165,13 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Co
     @Override
     public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions) {
         return CommandExecutor.syncDynamicCommands(server, definitions);
+    }
+
+    // Core 0.8.2 带提交有效性检查的重载；保留与 0.8.1 的源码兼容。
+    public PlatformResult<Void> syncDynamicCommands(List<DynamicCommandDefinition> definitions,
+                                                     BooleanSupplier canCommit,
+                                                     Predicate<DynamicCommandDefinition> isActive) {
+        return CommandExecutor.syncDynamicCommands(server, definitions, canCommit, isActive);
     }
 
     @Override
