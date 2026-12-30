@@ -187,7 +187,7 @@ async function persistenceFailure(commandDefinition, assertExecution) {
     occupy();
     try {
       await expectFailure('unregister_command', { name });
-      await assertExecution(true);
+      await assertExecution(true, true);
       assert.strictEqual(fs.readFileSync(blocker, 'utf8'), 'fault probe');
       assert.deepStrictEqual(fs.readFileSync(backup), committed);
     } finally {
@@ -217,7 +217,14 @@ async function paperProbe() {
       'Expected root help after removal, got: ' + JSON.stringify(text));
   }
   await expectRoot();
-  await persistenceFailure(paperDefinition('persistent'), async (expected) => {
+  await persistenceFailure(paperDefinition('persistent'), async (expected, recovering = false) => {
+    if (recovering) {
+      const deadline = Date.now() + 10000;
+      while (!(await reply('')).includes(missing)) {
+        assert(Date.now() < deadline, 'Persistent command did not recover after rollback');
+        await sleep(250);
+      }
+    }
     const deadline = Date.now() + 7000;
     do {
       if (expected) {
@@ -230,6 +237,7 @@ async function paperProbe() {
       }
       await sleep(250);
     } while (Date.now() < deadline);
+    if (!expected) await expectRoot();
   });
   await expectRoot();
   const registered = await api('register_command', paperDefinition('session'));
@@ -364,7 +372,16 @@ async function timeoutResponse(apiName, data) {
     assert(removed.code === 200 && removed.data === name, JSON.stringify(removed));
     assert.strictEqual(await executable(), false);
     await fabricArguments();
-    await persistenceFailure(definition('persistent'), assertStable);
+    await persistenceFailure(definition('persistent'), async (expected, recovering = false) => {
+      if (recovering) {
+        const deadline = Date.now() + 10000;
+        while (!(await executable())) {
+          assert(Date.now() < deadline, 'Persistent command did not recover after rollback');
+          await sleep(250);
+        }
+      }
+      await assertStable(expected);
+    });
 
     const owned = await api('register_command', definition('connection'));
     assert(owned.code === 200 && owned.data === name, JSON.stringify(owned));
