@@ -279,9 +279,9 @@ async function assertStable(expected, duration = 7000) {
     await sleep(250);
   } while (Date.now() < deadline);
 }
-function controller() {
+function controller(helper = 'FaultThreadControl.java', helperArgs = []) {
   const child = spawn('java', ['--add-modules', 'jdk.jdi',
-    path.join(__dirname, 'FaultThreadControl.java'), String(jdwpPort)],
+    path.join(__dirname, helper), String(jdwpPort), ...helperArgs],
   { stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = readline.createInterface({ input: child.stdout });
   const queue = [];
@@ -330,6 +330,87 @@ async function suspended(action) {
     }
   }
 }
+async function partialCommitFailure() {
+  const old = await api('register_command', definition('session'));
+  assert.strictEqual(old.code, 200, JSON.stringify(old));
+  assert.strictEqual(await executable(), true, 'Existing command must execute before injection');
+  const otherName = name + 'other';
+  const other = await api('register_command', { ...definition('session'), name: otherName });
+  assert.strictEqual(other.code, 200, JSON.stringify(other));
+  assert.strictEqual(await executable(otherName), true, 'Second registered command must execute');
+  const lateName = name + 'partial';
+  const control = controller('StopOnCommit.java', ['partial', name]);
+  try {
+    await control.expect('READY');
+    const pending = api('register_command', { ...definition('session'), name: lateName })
+      .then(response => ({ response }), error => ({ error }));
+    await control.expect('PARTIAL_FAILURE_INJECTED');
+    const result = await pending;
+    if (result.error) throw result.error;
+    const response = result.response;
+    assert.strictEqual(response.code, 503, JSON.stringify(response));
+    assert(/同步动态命令失败/.test(JSON.stringify(response)),
+      'Missing real platform failure diagnostic');
+    // First observe the platform before any new WebSocket request can force sync.
+    const recoveryDeadline = Date.now() + 10000;
+    while (!(await executable()) || !(await executable(otherName))) {
+      assert.strictEqual(await executable(lateName), false, 'Failed command executed during recovery');
+      assert(Date.now() < recoveryDeadline, 'Previous command projection did not recover');
+      await sleep(250);
+    }
+    const stableDeadline = Date.now() + 7000;
+    do {
+      assert.strictEqual(await executable(), true, 'Previous command lost after recovery');
+      assert.strictEqual(await executable(otherName), true, 'Second previous command lost after recovery');
+      assert.strictEqual(await executable(lateName), false, 'Failed command remained executable');
+      await sleep(250);
+    } while (Date.now() < stableDeadline);
+    const absent = await api('unregister_command', { name: lateName });
+    assert.strictEqual(absent.code, 404, JSON.stringify(absent));
+    const removed = await api('unregister_command', { name });
+    assert.strictEqual(removed.code, 200, JSON.stringify(removed));
+    const otherRemoved = await api('unregister_command', { name: otherName });
+    assert.strictEqual(otherRemoved.code, 200, JSON.stringify(otherRemoved));
+    console.log('✓ Real partial platform apply failure rolled back and reconciled automatically');
+  } finally {
+    if (control.child.exitCode === null) control.child.kill();
+  }
+}
+
+async function shutdownDuringCommit() {
+  const old = await api('register_command', definition('session'));
+  assert.strictEqual(old.code, 200, JSON.stringify(old));
+  assert.strictEqual(await executable(), true, 'Existing command must execute before shutdown');
+  const lateName = name + 'late';
+  const control = controller('StopOnCommit.java');
+  try {
+    await control.expect('READY');
+    const pending = api('register_command', { ...definition('session'), name: lateName })
+      .then(response => ({ response }), error => ({ error }));
+    await control.expect('COMMIT_PENDING');
+    await control.expect('STOPPED');
+    const result = await pending;
+    if (result.response) {
+      assert.strictEqual(result.response.code, 503, JSON.stringify(result.response));
+    } else {
+      assert(/WebSocket closed/.test(result.error.message), result.error.message);
+    }
+
+    // Native Minecraft RCON remains live while the QueQiao Runtime is stopped.
+    // Both the previous active command and the in-flight command must be absent
+    // from actual execution after the breakpoint is released.
+    const deadline = Date.now() + 7000;
+    do {
+      assert.strictEqual(await executable(), false, 'Old command remained executable');
+      assert.strictEqual(await executable(lateName), false, 'In-flight commit resurrected after shutdown');
+      await sleep(250);
+    } while (Date.now() < deadline);
+    console.log('✓ Runtime shutdown invalidated the in-flight real platform commit');
+  } finally {
+    if (control.child.exitCode === null) control.child.kill();
+  }
+}
+
 async function timeoutResponse(apiName, data) {
   const start = Date.now();
   const r = await api(apiName, data);
@@ -357,6 +438,11 @@ async function timeoutResponse(apiName, data) {
     assert(!/unknown|not found|error/i.test(check), 'Cannot create scoreboard: ' + check);
     created = true;
     assert.strictEqual(await executable(), false, 'Probe name already exists');
+    if (process.env.QQ_FAULT_SHUTDOWN_ONLY === '1') {
+      if (process.env.QQ_FAULT_PARTIAL_APPLY === '1') await partialCommitFailure();
+      await shutdownDuringCommit();
+      return;
+    }
 
     await suspended(() => timeoutResponse('register_command', definition('session')));
     await assertStable(false);
@@ -412,6 +498,10 @@ async function timeoutResponse(apiName, data) {
     const absent = await api('unregister_command', { name });
     assert.strictEqual(absent.code, 404, 'Disconnected definition still in registry');
     console.log('✓ Disconnect removed the command from execution and registry');
+    if (process.env.QQ_FAULT_FULL_LIFECYCLE === '1') {
+      await partialCommitFailure();
+      await shutdownDuringCommit();
+    }
   } finally {
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { await api('unregister_command', { name }); } catch { /* cleanup */ }

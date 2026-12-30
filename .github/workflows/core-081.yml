@@ -86,6 +86,8 @@ jobs:
       - name: Dynamic command fault probe
         if: matrix.config.mc-loader == 'fabric' || (matrix.config.mc-loader == 'paper' && matrix.config.mc-version == '26.3')
         timeout-minutes: 20
+        env:
+          QQ_FAULT_FULL_LIFECYCLE: ${{ matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '26.1' && '1' || '0' }}
         run: bash tests/e2e/run-dynamic-faults.sh "${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}"
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -71,8 +71,34 @@ The original committed file is moved aside and restored for the failed
 unregister case. Successful retries verify the JSON on disk. The server
 must be disposable because the probe intentionally creates a filesystem fault.
 
-The Core reconciliation tests cover platform partial-apply failure, stop during
-an in-flight synchronization, and invalidation of expired commit guards. This
-probe does not artificially throw inside a real platform dispatcher or stop
-the runtime at a deterministic pending-commit boundary. Those cases retain
-Core-level evidence only until a reliable server-side injection is available.
+Core-level reconciliation tests cover additional failure and retry cases.
+The real Fabric tests below inject partial insertion failure and shutdown at
+specific platform commit boundaries. Other platforms currently rely on the
+Core-level tests and their own available real-server probes for these two cases.
+
+## Runtime shutdown at a pending commit
+
+The compatibility jobs set `QQ_FAULT_FULL_LIFECYCLE=1` on Fabric 26.1 and
+1.21.11 to append partial-apply and shutdown tests to the existing lifecycle
+probe. A dedicated run can also use the same loopback JDWP launcher with
+`QQ_FAULT_SHUTDOWN_ONLY=1` and `QQ_FAULT_PARTIAL_APPLY=1`. It registers one control command, sets a
+server-thread breakpoint at the dynamic bridge's actual `applyIfCurrent`
+entry, then registers a second command via WebSocket. At the breakpoint the
+probe invokes Runtime shutdown on the suspended server thread, checks the
+STOPPED state and the recorded shutdown failures, and releases the original
+in-flight commit. Native Minecraft RCON must remain available, with both
+commands failing to execute over repeated samples. This keeps the game
+server alive for inspection and exercises the same Runtime shutdown method as
+the Fabric server stopping callback. Run only in an isolated disposable server.
+
+### Partial platform application
+
+The disposable Fabric server first injects a failure at Brigadier's real `addChild` entry.
+The helper registers two prior commands, verifies removal of the first old
+node, lets the first replacement be inserted, and then replaces the second
+insertion argument with null. It confirms the first replacement exists
+before injecting the fault. The bridge must report 503, and real RCON
+execution must recover both previous commands while the failed command remains absent.
+The first post-failure observations happen before any further WebSocket
+request, so they demonstrate automatic reconciliation. The helper fails if
+the loaded Brigadier class does not expose the method argument through JDI.
