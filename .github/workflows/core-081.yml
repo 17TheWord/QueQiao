@@ -1,7 +1,7 @@
-name: Core 0.8.1 compatibility
+name: Core 0.8.2 candidate compatibility
 on:
   push:
-    branches: [feature/legacy-core-0.8.1]
+    branches: [feature/legacy-core-0.8.2-integration]
   workflow_dispatch:
 
 permissions:
@@ -12,6 +12,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: 17TheWord/queqiao-core
+          ref: 595c59defc7ab887d887a0af268770c51345555c
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build pinned Core candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "595c59defc7ab887d887a0af268770c51345555c"
+          ./gradlew publishToMavenLocal -PprojectVersion=0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c -PsigningRequired=false --console=plain
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/core-*.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-candidate
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/
+          if-no-files-found: error
   targets:
     runs-on: ubuntu-latest
     outputs:
@@ -24,7 +46,7 @@ jobs:
           bash matrix.sh -path vanilla,spigot,velocity,forge,neoforge,fabric,folia,paper,gtnh,cleanroom -loader all -version all
 
   verify:
-    needs: targets
+    needs: [targets, candidate]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -46,6 +68,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}-
             ${{ runner.os }}-gradle-${{ matrix.config.mc-loader }}-
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-candidate
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/
+      - name: Select candidate dependency
+        run: |
+          printf '%s\n' '0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c' > tool_version.txt
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/core-*.jar
+          mkdir -p ~/.gradle/init.d
+          printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
       - run: bash init.sh
       - name: Build and test
         working-directory: ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
