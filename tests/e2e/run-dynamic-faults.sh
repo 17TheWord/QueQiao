@@ -73,7 +73,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 log="$run/fault-server.log"
-export QQ_FAULT_SERVER_LOG="$log"
+export QQ_FAULT_SERVER_LOG="$log" QQ_FAULT_COMMAND_STORE="$cfg/custom-commands.json"
 (cd "$target"; exec setsid bash gradlew --no-daemon --no-configuration-cache --console=plain \
   "${init[@]}" runServer) >"$log" 2>&1 &
 pid=$!

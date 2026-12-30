@@ -59,3 +59,20 @@ They can detect a stale node that remains executable, but cannot prove that
 no transient stale commit occurred between samples. Proving that stronger
 property requires platform-level instrumentation or a deterministic
 integration test at the commit boundary.
+
+## Persistence failure
+
+The launcher exposes only the fresh local server's `custom-commands.json`
+path to the probe. A nonempty directory at that path forces an atomic write
+failure without changing filesystem permissions. The probe requires 503 with
+the persistence diagnostic when registering and unregistering persistent
+commands. RCON verifies the effective command state over repeated samples.
+The original committed file is moved aside and restored for the failed
+unregister case. Successful retries verify the JSON on disk. The server
+must be disposable because the probe intentionally creates a filesystem fault.
+
+The Core reconciliation tests cover platform partial-apply failure, stop during
+an in-flight synchronization, and invalidation of expired commit guards. This
+probe does not artificially throw inside a real platform dispatcher or stop
+the runtime at a deterministic pending-commit boundary. Those cases retain
+Core-level evidence only until a reliable server-side injection is available.

@@ -140,6 +140,70 @@ async function fabricArguments() {
   }
   console.log('✓ Brigadier WORD, STRING and literal parsing');
 }
+// Replacing the target with a nonempty directory makes the atomic rename fail
+// even on CI workers running as root. The launcher requires a fresh run directory.
+async function persistenceFailure(commandDefinition, assertExecution) {
+  const filename = process.env.QQ_FAULT_COMMAND_STORE;
+  assert(filename && path.basename(filename) === 'custom-commands.json',
+    'Missing disposable command store');
+  assert(!fs.existsSync(filename), 'Expected fresh command store');
+  const backup = filename + '.probe-backup';
+  const blocker = path.join(filename, 'probe-blocker');
+  const occupy = () => {
+    fs.mkdirSync(filename);
+    fs.writeFileSync(blocker, 'fault probe');
+  };
+  const release = () => {
+    fs.unlinkSync(blocker);
+    fs.rmdirSync(filename);
+  };
+  const expectFailure = async (apiName, data) => {
+    const result = await api(apiName, data);
+    assert.strictEqual(result.code, 503, JSON.stringify(result));
+    assert(/保存持久化动态命令失败/.test(JSON.stringify(result)),
+      'Expected persistence failure: ' + JSON.stringify(result));
+  };
+
+  occupy();
+  try {
+    await expectFailure('register_command', commandDefinition);
+    await assertExecution(false);
+    const absent = await api('unregister_command', { name });
+    assert.strictEqual(absent.code, 404, JSON.stringify(absent));
+    assert.strictEqual(fs.readFileSync(blocker, 'utf8'), 'fault probe');
+  } finally {
+    release();
+  }
+
+  const registered = await api('register_command', commandDefinition);
+  assert.strictEqual(registered.code, 200, JSON.stringify(registered));
+  await assertExecution(true);
+  const committed = fs.readFileSync(filename);
+  assert(JSON.parse(committed.toString('utf8')).some(item => item.name === name),
+    'Successful registration was not saved');
+
+  fs.renameSync(filename, backup);
+  try {
+    occupy();
+    try {
+      await expectFailure('unregister_command', { name });
+      await assertExecution(true);
+      assert.strictEqual(fs.readFileSync(blocker, 'utf8'), 'fault probe');
+      assert.deepStrictEqual(fs.readFileSync(backup), committed);
+    } finally {
+      release();
+    }
+  } finally {
+    fs.renameSync(backup, filename);
+  }
+  const removed = await api('unregister_command', { name });
+  assert.strictEqual(removed.code, 200, JSON.stringify(removed));
+  await assertExecution(false);
+  assert(!JSON.parse(fs.readFileSync(filename, 'utf8')).some(item => item.name === name),
+    'Successful unregistration was not saved');
+  console.log('✓ Persistence failure rolled back register/unregister; retry saved the expected state');
+}
+
 async function paperProbe() {
   const missing = '命令参数或子命令不正确。';
   const rootHelp = '请使用帮助命令查看可用子命令';
@@ -152,6 +216,21 @@ async function paperProbe() {
     assert(text.includes(rootHelp) && !text.includes(missing),
       'Expected root help after removal, got: ' + JSON.stringify(text));
   }
+  await expectRoot();
+  await persistenceFailure(paperDefinition('persistent'), async (expected) => {
+    const deadline = Date.now() + 7000;
+    do {
+      if (expected) {
+        assert((await reply('')).includes(missing), 'Expected active definition after rollback');
+        assert.strictEqual(await reply(' alpha'), '', 'Expected valid dynamic invocation');
+      } else {
+        const text = await reply(' alpha');
+        // A stale platform definition may return an inactive error until reconciliation.
+        assert(text !== '', 'Failed persistent registration was executable');
+      }
+      await sleep(250);
+    } while (Date.now() < deadline);
+  });
   await expectRoot();
   const registered = await api('register_command', paperDefinition('session'));
   assert(registered.code === 200 && registered.data === name, JSON.stringify(registered));
@@ -285,6 +364,7 @@ async function timeoutResponse(apiName, data) {
     assert(removed.code === 200 && removed.data === name, JSON.stringify(removed));
     assert.strictEqual(await executable(), false);
     await fabricArguments();
+    await persistenceFailure(definition('persistent'), assertStable);
 
     const owned = await api('register_command', definition('connection'));
     assert(owned.code === 200 && owned.data === name, JSON.stringify(owned));
