@@ -82,16 +82,27 @@ jobs:
         working-directory: ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
         run: bash gradlew build --console=plain
       - uses: actions/setup-node@v5
-        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge'
+        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11')
         with:
           node-version: '22'
       - name: Install E2E dependencies
-        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge'
+        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11')
         working-directory: tests/e2e
         run: npm ci --no-audit --no-fund
       - name: Command event E2E
         if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge'
         run: bash tests/e2e/run.sh "${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}"
+      - uses: actions/checkout@v6
+        if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
+        with:
+          ref: 6e97fc90ef318a47b6ac99784329ac0a522ed14c
+          path: fault-probe
+      - name: Dynamic command fault probe
+        if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
+        timeout-minutes: 20
+        run: |
+          cp fault-probe/tests/e2e/{dynamic-faults.js,FaultThreadControl.java,fault-jdwp.init.gradle,run-dynamic-faults.sh} tests/e2e/
+          bash tests/e2e/run-dynamic-faults.sh fabric/fabric-1.21.11
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -99,4 +110,5 @@ jobs:
           path: |
             ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}/run/server-e2e.log
             ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}/runs/server/server-e2e.log
+            ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}/run/fault-server.log
           if-no-files-found: ignore
