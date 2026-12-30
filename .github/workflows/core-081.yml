@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: 17TheWord/queqiao-core
-          ref: 595c59defc7ab887d887a0af268770c51345555c
+          ref: e85aeeb1cab43962491836f075e0b43d693f3c1c
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -26,13 +26,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build pinned Core candidate
         run: |
-          test "$(git rev-parse HEAD)" = "595c59defc7ab887d887a0af268770c51345555c"
-          ./gradlew publishToMavenLocal -PprojectVersion=0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c -PsigningRequired=false --console=plain
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/core-*.jar
+          test "$(git rev-parse HEAD)" = "e85aeeb1cab43962491836f075e0b43d693f3c1c"
+          ./gradlew publishToMavenLocal -PprojectVersion=0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c -PsigningRequired=false --console=plain
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/core-*.jar
       - uses: actions/upload-artifact@v4
         with:
           name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/
           if-no-files-found: error
   targets:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v6
       - id: plan
         run: |
-          test "$(tr -d '\r\n' < tool_version.txt)" = "0.8.1"
+          test "$(tr -d '\r\n' < tool_version.txt)" = "0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c"
           bash matrix.sh -path spigot,forge,neoforge,fabric,paper,velocity -loader all -version all
 
   verify:
@@ -62,14 +62,37 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/
       - name: Select candidate dependency
         run: |
-          printf '%s\n' '0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c' > tool_version.txt
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-595c59defc7ab887d887a0af268770c51345555c/core-*.jar
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/core-*.jar
           mkdir -p ~/.gradle/init.d
           printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
       - run: bash init.sh
       - name: Build and test
         working-directory: ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
         run: bash gradlew build --console=plain
+      - uses: actions/setup-node@v5
+        if: matrix.config.mc-loader == 'forge' || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '26.1')
+        with:
+          node-version: '22'
+      - name: Install E2E dependencies
+        if: matrix.config.mc-loader == 'forge' || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '26.1')
+        working-directory: tests/e2e
+        run: npm ci --no-audit --no-fund
+      - name: Command event E2E
+        if: matrix.config.mc-loader == 'forge' || matrix.config.mc-loader == 'neoforge'
+        run: bash tests/e2e/run.sh "${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}"
+      - name: Dynamic command fault probe
+        if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '26.1'
+        timeout-minutes: 20
+        run: bash tests/e2e/run-dynamic-faults.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: server-log-${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
+          path: |
+            ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}/run/*e2e.log
+            ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}/runs/server/*e2e.log
+            fabric/fabric-26.1/run/fault-server.log
+          if-no-files-found: ignore
