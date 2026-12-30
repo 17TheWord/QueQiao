@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { setTimeout: sleep } = require('node:timers/promises');
 const protocol = require('minecraft-protocol');
-const { autoVersionForge } = require('minecraft-protocol-forge');
+const { forgeHandshake } = require('minecraft-protocol-forge');
 const WebSocket = require('ws');
 const [version, mcPort, wsPort] = process.argv.slice(2);
 assert(['1.7.10', '1.12.2'].includes(version), 'Expected GTNH or Cleanroom');
@@ -63,12 +63,16 @@ async function main() {
     ],
   });
   try {
+    const serverInfo = version === '1.7.10'
+      ? await protocol.ping({ host: '127.0.0.1', port: Number(mcPort), version })
+      : null;
     player = protocol.createClient({
-      host: '127.0.0.1', port: Number(mcPort), version: false, username, auth: 'offline',
+      host: '127.0.0.1', port: Number(mcPort), version, username, auth: 'offline',
     });
-    // GTNH requires the FML handshake and advertises its required mod list in status.
-    // This keeps the probe aligned with the actual isolated test server modpack.
-    autoVersionForge(player);
+    if (serverInfo?.modinfo?.type === 'FML') {
+      // Use the isolated server's advertised mod list, avoiding a hard-coded GTNH pack list.
+      forgeHandshake(player, { forgeMods: serverInfo.modinfo.modList });
+    }
     // Low-level protocol client also supports 1.7.10, where mineflayer cannot join.
     await once(player, 'login', { signal: AbortSignal.timeout(45000) });
     await sleep(1500);
