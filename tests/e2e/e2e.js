@@ -255,6 +255,34 @@ async function testEvents(ws) {
     const chatEvt = events.find((e) => JSON.stringify(e).includes('e2e-chat-probe'));
     record('player_chat 事件推送', !!chatEvt, chatEvt ? `post_type=${chatEvt.post_type}` : '未捕获');
 
+    if (['forge', 'neoforge'].includes(arg('loader', ''))) {
+      // 动态命令用于验证命令事件携带完整的 raw_message。
+      const dynName = 'e2edyn';
+      const reg = await api(ws, 'register_command', {
+        name: dynName, description: 'E2E raw message', lifecycle: 'session',
+        listed: true, requires_permission: false,
+        arguments: [{ name: 'token', type: 'WORD', required: true }],
+      });
+      record('动态命令注册供玩家测试', reg.code === 200 && reg.data === dynName, 'code=' + reg.code);
+      if (reg.code === 200) {
+        try {
+          const command = 'queqiao e2edyn alpha';
+          bot.chat('/' + command);
+          await sleep(2500);
+          const evt = events.find((e) => e.sub_type === 'player_command' && e.command === command);
+          // Forge/NeoForge 的 Brigadier reader 可能保留输入开头的斜杠。
+          const rawMatches = !!evt && (evt.raw_message === command
+            || evt.raw_message === '/' + command);
+          record('player_command raw_message 保留平台原文', rawMatches,
+            evt ? 'raw_message=' + evt.raw_message : '未捕获');
+        } finally {
+          const unreg = await api(ws, 'unregister_command', { name: dynName });
+          record('动态命令测试后注销', unreg.code === 200 && unreg.data === dynName, 'code=' + unreg.code);
+        }
+      }
+
+    }
+
     // 关键：验证消息真的到达客户端，而不只是 API 返回 200
     const before = received.length;
     await api(ws, 'broadcast', { message: { text: 'DELIVER-CHECK-BROADCAST' } });

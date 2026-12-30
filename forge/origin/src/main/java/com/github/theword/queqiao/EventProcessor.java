@@ -128,7 +128,7 @@ public class EventProcessor {
         // END IF
 
         String command = runtime.utils.isIgnoredCommand(event.getParseResults().getReader().getString());
-        String rawMessage = event.getParseResults().getContext().toString();
+        String rawMessage = event.getParseResults().getReader().getString();
 
         if (command.isEmpty()) return;
 

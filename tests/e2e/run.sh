@@ -34,7 +34,12 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_ABS="$(cd "$TARGET" && pwd)"
-RUN_DIR="$TARGET_ABS/run"
+LOADER_NAME="$(basename "$(dirname "$TARGET_ABS")")"
+if [[ "$LOADER_NAME" == "neoforge" ]]; then
+  RUN_DIR="$TARGET_ABS/runs/server"
+else
+  RUN_DIR="$TARGET_ABS/run"
+fi
 LOG="$RUN_DIR/server-e2e.log"
 
 # 从目录名推导 MC 版本： fabric-1.21.11 → 1.21.11
@@ -151,6 +156,6 @@ cd "$ROOT/tests/e2e" || exit 67
 [[ -d node_modules ]] || npm i --no-audit --no-fund > /dev/null 2>&1
 
 echo "→ 执行 e2e 验证"
-node e2e.js --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
+node e2e.js --loader "$LOADER_NAME" --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
 TEST_CODE=$?
 exit $TEST_CODE
