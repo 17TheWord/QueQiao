@@ -14,11 +14,13 @@ TARGET="${1:-}"
 shift || true
 
 SKIP_SERVER=0
+LEGACY_COMPLETION=0
 MC_PORT=25565
 WS_PORT=8080
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --skip-server) SKIP_SERVER=1; shift ;;
+    --legacy-completion) LEGACY_COMPLETION=1; shift ;;
     --mc-port) MC_PORT="$2"; shift 2 ;;
     --ws-port) WS_PORT="$2"; shift 2 ;;
     *) echo "未知参数: $1"; exit 64 ;;
@@ -41,6 +43,12 @@ else
   RUN_DIR="$TARGET_ABS/run"
 fi
 LOG="$RUN_DIR/server-e2e.log"
+if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
+  if [[ "$SKIP_SERVER" -eq 1 || ! "$LOADER_NAME" =~ ^(gtnh|cleanroom)$ || -d "$RUN_DIR" && -n "$(find "$RUN_DIR" -mindepth 1 -print -quit)" ]]; then
+    echo "旧版补全探针只允许 GTNH/Cleanroom 的全新测试服" >&2
+    exit 64
+  fi
+fi
 
 # 从目录名推导 MC 版本： fabric-1.21.11 → 1.21.11
 BASE="$(basename "$TARGET_ABS")"
@@ -77,6 +85,7 @@ prepare_run_dir() {
   if [[ ! -f "$RUN_DIR/server.properties" ]]; then
     cat > "$RUN_DIR/server.properties" <<EOF
 online-mode=false
+server-ip=127.0.0.1
 server-port=$MC_PORT
 motd=QueQiao E2E
 max-players=5
@@ -126,6 +135,10 @@ check_ports() {
 if [[ "$SKIP_SERVER" -eq 0 ]]; then
   check_ports
   prepare_run_dir
+  if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
+    mkdir -p "$RUN_DIR/config/QueQiao"
+    printf 'command:\n  enable: true\n' > "$RUN_DIR/config/QueQiao/config.yml"
+  fi
 
   echo "→ 启动服务端：$TARGET_ABS（MC $MC_VERSION）"
   # 仓库里的 gradlew 没有 exec bit（git 记录为 100644），
@@ -156,6 +169,10 @@ cd "$ROOT/tests/e2e" || exit 67
 [[ -d node_modules ]] || npm i --no-audit --no-fund > /dev/null 2>&1
 
 echo "→ 执行 e2e 验证"
+if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
+  node legacy-completion.js "$MC_VERSION" "$MC_PORT" "$WS_PORT"
+  exit $?
+fi
 node e2e.js --loader "$LOADER_NAME" --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
 TEST_CODE=$?
 exit $TEST_CODE

@@ -82,16 +82,20 @@ jobs:
         working-directory: ${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}
         run: bash gradlew build --console=plain
       - uses: actions/setup-node@v5
-        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11')
+        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11') || matrix.config.mc-loader == 'gtnh' || matrix.config.mc-loader == 'cleanroom'
         with:
           node-version: '22'
       - name: Install E2E dependencies
-        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11')
+        if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge' || (matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11') || matrix.config.mc-loader == 'gtnh' || matrix.config.mc-loader == 'cleanroom'
         working-directory: tests/e2e
         run: npm ci --no-audit --no-fund
       - name: Command event E2E
         if: (matrix.config.mc-loader == 'forge' && matrix.config.mc-version == '1.20.1') || matrix.config.mc-loader == 'neoforge'
         run: bash tests/e2e/run.sh "${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}"
+      - name: Legacy command completion and permission probe
+        if: matrix.config.mc-loader == 'gtnh' || matrix.config.mc-loader == 'cleanroom'
+        timeout-minutes: 20
+        run: bash tests/e2e/run.sh "${{ matrix.config.mc-loader }}/${{ matrix.config.mc-loader }}-${{ matrix.config.mc-version }}" --legacy-completion
       - uses: actions/checkout@v6
         if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
         with:
