@@ -7,6 +7,7 @@
     "test": "node e2e.js"
   },
   "dependencies": {
+    "minecraft-protocol-forge": "1.0.0",
     "mineflayer": "^4.20.0",
     "ws": "^8.18.0"
   }
