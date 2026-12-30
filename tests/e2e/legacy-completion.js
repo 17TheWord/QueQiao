@@ -107,6 +107,7 @@ function completeGtnhHandshake(player, serverInfo) {
           ...mods.flatMap(mod => [encodeFmlString(mod.modid), encodeFmlString(mod.version)]),
         ]);
         writeFml(player, modList);
+      } else if (discriminator === 2) {
         writeFml(player, Buffer.from([0xff, 2]));
       } else if (discriminator === 3) {
         // Forge 1.7.10 sends one ModIdData map here instead of 1.8+ RegistryData.

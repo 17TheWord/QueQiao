@@ -203,13 +203,16 @@ public final class DynamicCommandBridge {
             removeChild(rootNode, name);
         }
         dynamicNames.clear();
-        replacements.values().forEach(rootNode::addChild);
+        // 先记录本次尝试写入的名称，部分插入失败时也能在下次同步清理。
+        for (String name : replacements.keySet()) {
+            dynamicNames.add(name);
+            rootNode.addChild(replacements.get(name));
+        }
         // Brigadier 按 children 枚举补全和客户端命令树，解析则使用 literals / arguments。
         // 仅移出枚举视图，保留精确匹配、权限和参数解析。注销时仍清理 literals。
         if (!hidden.isEmpty()) {
             rootNode.getChildren().removeIf(node -> hidden.contains(node.getName()));
         }
-        dynamicNames.addAll(replacements.keySet());
     }
 
     private static void hideDescendants(CommandNode<?> node) {

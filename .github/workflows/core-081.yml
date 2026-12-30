@@ -99,13 +99,15 @@ jobs:
       - uses: actions/checkout@v6
         if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
         with:
-          ref: 3078f39e2f80b94342f62f141d46dff4511cb334
+          ref: b8d5d7e6ff2210f610e5fadb9490d6e4d8f52a27
           path: fault-probe
       - name: Dynamic command fault probe
         if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
         timeout-minutes: 20
+        env:
+          QQ_FAULT_FULL_LIFECYCLE: '1'
         run: |
-          cp fault-probe/tests/e2e/{dynamic-faults.js,FaultThreadControl.java,fault-jdwp.init.gradle,run-dynamic-faults.sh} tests/e2e/
+          cp fault-probe/tests/e2e/{dynamic-faults.js,FaultThreadControl.java,StopOnCommit.java,fault-jdwp.init.gradle,run-dynamic-faults.sh} tests/e2e/
           bash tests/e2e/run-dynamic-faults.sh fabric/fabric-1.21.11
       - uses: actions/upload-artifact@v4
         if: failure()
