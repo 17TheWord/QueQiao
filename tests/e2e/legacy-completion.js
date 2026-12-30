@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { setTimeout: sleep } = require('node:timers/promises');
 const protocol = require('minecraft-protocol');
-const { forgeHandshake } = require('minecraft-protocol-forge');
 const WebSocket = require('ws');
 const [version, mcPort, wsPort] = process.argv.slice(2);
 assert(['1.7.10', '1.12.2'].includes(version), 'Expected GTNH or Cleanroom');
@@ -52,6 +51,85 @@ async function complete(text) {
   return packet.matches;
 }
 
+function encodeVarInt(value) {
+  const bytes = [];
+  do {
+    let byte = value & 0x7f;
+    value >>>= 7;
+    if (value !== 0) byte |= 0x80;
+    bytes.push(byte);
+  } while (value !== 0);
+  return Buffer.from(bytes);
+}
+
+function encodeFmlString(value) {
+  const encoded = Buffer.from(value, 'utf8');
+  return Buffer.concat([encodeVarInt(encoded.length), encoded]);
+}
+
+function writeFml(player, data) {
+  player.write('custom_payload', { channel: 'FML|HS', data });
+}
+
+function completeGtnhHandshake(player, serverInfo) {
+  assert.equal(serverInfo?.modinfo?.type, 'FML', 'GTNH server did not advertise FML');
+  const mods = serverInfo.modinfo.modList;
+  assert(Array.isArray(mods) && mods.length > 0, 'GTNH status omitted its FML mod list');
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let sawModIdData = false;
+    const timer = setTimeout(() => finish(new Error('GTNH FML handshake timeout')), 20000);
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      player.off('custom_payload', receive);
+      player.off('error', onError);
+      player.off('end', onEnd);
+      if (error) reject(error); else resolve();
+    };
+    const onError = error => finish(error);
+    const onEnd = () => finish(new Error('GTNH client disconnected during FML handshake'));
+    const receive = packet => {
+      if (packet.channel !== 'FML|HS' || !Buffer.isBuffer(packet.data) || packet.data.length < 1) return;
+      const discriminator = packet.data.readUInt8(0);
+      if (discriminator === 0) {
+        const protocolVersion = packet.data.readUInt8(1);
+        player.write('custom_payload', {
+          channel: 'REGISTER',
+          data: Buffer.from(['FML|HS', 'FML', 'FML|MP', 'FML', 'FORGE'].join('\0')),
+        });
+        writeFml(player, Buffer.from([1, protocolVersion]));
+        const modList = Buffer.concat([
+          Buffer.from([2]),
+          encodeVarInt(mods.length),
+          ...mods.flatMap(mod => [encodeFmlString(mod.modid), encodeFmlString(mod.version)]),
+        ]);
+        writeFml(player, modList);
+        writeFml(player, Buffer.from([0xff, 2]));
+      } else if (discriminator === 3) {
+        // Forge 1.7.10 sends one ModIdData map here instead of 1.8+ RegistryData.
+        sawModIdData = true;
+        writeFml(player, Buffer.from([0xff, 3]));
+      } else if (discriminator === 0xff && packet.data.length >= 2) {
+        const phase = packet.data.readUInt8(1);
+        if (phase === 2) {
+          writeFml(player, Buffer.from([0xff, 4]));
+        } else if (phase === 3) {
+          writeFml(player, Buffer.from([0xff, 5]));
+          finish();
+        } else {
+          finish(new Error('Unexpected GTNH FML handshake phase ' + phase + (sawModIdData ? ' after ModIdData' : '')));
+        }
+      }
+    };
+    player.on('custom_payload', receive);
+    player.on('error', onError);
+    player.on('end', onEnd);
+  });
+}
+
 async function main() {
   await once(ws, 'open', { signal: AbortSignal.timeout(15000) });
   await checkedApi('register_command', {
@@ -69,13 +147,20 @@ async function main() {
     player = protocol.createClient({
       host: '127.0.0.1', port: Number(mcPort), version, username, auth: 'offline',
     });
-    if (serverInfo?.modinfo?.type === 'FML') {
-      // Use the isolated server's advertised mod list, avoiding a hard-coded GTNH pack list.
-      forgeHandshake(player, { forgeMods: serverInfo.modinfo.modList });
-    }
+    if (version === '1.7.10') player.tagHost = '\0FML\0';
+    const gtnhHandshake = version === '1.7.10'
+      ? completeGtnhHandshake(player, serverInfo)
+      : null;
     // Low-level protocol client also supports 1.7.10, where mineflayer cannot join.
-    await once(player, 'login', { signal: AbortSignal.timeout(45000) });
-    await sleep(1500);
+    if (gtnhHandshake) {
+      await Promise.all([
+        once(player, 'login', { signal: AbortSignal.timeout(45000) }),
+        gtnhHandshake,
+      ]);
+    } else {
+      await once(player, 'login', { signal: AbortSignal.timeout(45000) });
+      await sleep(1500);
+    }
 
     const input = '/queqiao ' + name + ' "中';
     assert(!(await complete(input)).includes('"中文 空格"'),
