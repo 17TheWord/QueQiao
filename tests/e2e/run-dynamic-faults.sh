@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
-# Linux CI only. Creates a disposable Fabric server in a clean checkout.
+# Linux CI only. Creates a disposable server in a clean checkout.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-target="$root/fabric/fabric-26.1"
+selected="${1:-fabric/fabric-26.1}"
+case "$selected" in
+  fabric/fabric-26.1|fabric/fabric-26.3|fabric/fabric-1.21.11)
+    target="$root/$selected"
+    mode=fabric ;;
+  paper/paper-26.3)
+    target="$root/$selected"
+    mode=paper ;;
+  *) echo "Usage: bash run-dynamic-faults.sh [fabric/fabric-26.1|fabric/fabric-26.3|fabric/fabric-1.21.11|paper/paper-26.3]" >&2; exit 64 ;;
+esac
 test_dir="$root/tests/e2e"
 run="$target/run"
 if [[ -e "$run" && ( ! -d "$run" || -n "$(find "$run" -mindepth 1 -maxdepth 1 -print -quit)" ) ]]; then
@@ -10,14 +19,29 @@ if [[ -e "$run" && ( ! -d "$run" || -n "$(find "$run" -mindepth 1 -maxdepth 1 -p
   exit 64
 fi
 export QQ_WS_PORT=8080 QQ_RCON_PORT=25575 QQ_JDWP_PORT=5007
-export QQ_RCON_PASSWORD=queqiao-e2e QQ_ALLOW_THREAD_SUSPEND=1
-for port in 25565 "$QQ_WS_PORT" "$QQ_RCON_PORT" "$QQ_JDWP_PORT"; do
+export QQ_RCON_PASSWORD=queqiao-e2e QQ_FAULT_MODE="$mode"
+ports=(25565 "$QQ_WS_PORT" "$QQ_RCON_PORT")
+if [[ "$mode" == fabric ]]; then
+  export QQ_ALLOW_THREAD_SUSPEND=1
+  ports+=("$QQ_JDWP_PORT")
+else
+  unset QQ_ALLOW_THREAD_SUSPEND
+fi
+for port in "${ports[@]}"; do
   if (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     echo "Port already in use: $port" >&2
     exit 65
   fi
 done
-mkdir -p "$run/config/QueQiao"
+if [[ "$mode" == fabric ]]; then
+  cfg="$run/config/QueQiao"
+  init=(-I "$test_dir/fault-jdwp.init.gradle" -PqqFaultJdwpPort="$QQ_JDWP_PORT")
+else
+  cfg="$run/plugins/QueQiao"
+  # run-paper selects shadowJar automatically when present.
+  init=()
+fi
+mkdir -p "$cfg"
 printf 'eula=true\n' > "$run/eula.txt"
 cat > "$run/server.properties" <<EOF
 online-mode=false
@@ -35,7 +59,7 @@ enable-rcon=true
 rcon.port=$QQ_RCON_PORT
 rcon.password=$QQ_RCON_PASSWORD
 EOF
-printf 'command:\n  enable: true\n' > "$run/config/QueQiao/config.yml"
+printf 'command:\n  enable: true\n' > "$cfg/config.yml"
 pid=''
 cleanup() {
   if [[ -n "$pid" ]]; then
@@ -51,7 +75,7 @@ trap 'exit 143' TERM
 log="$run/fault-server.log"
 export QQ_FAULT_SERVER_LOG="$log"
 (cd "$target"; exec setsid bash gradlew --no-daemon --no-configuration-cache --console=plain \
-  -I "$test_dir/fault-jdwp.init.gradle" -PqqFaultJdwpPort="$QQ_JDWP_PORT" runServer) >"$log" 2>&1 &
+  "${init[@]}" runServer) >"$log" 2>&1 &
 pid=$!
 ready=0
 for ((i=0; i<300; i++)); do

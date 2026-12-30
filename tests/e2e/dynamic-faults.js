@@ -108,14 +108,82 @@ function rcon(command) {
     });
   });
 }
-async function executable() {
+async function executable(invocation = name) {
   // Reset first so an unsuccessful command cannot reuse a previous success.
   await rcon('scoreboard players set probe ' + objective + ' 0');
-  await rcon('execute store success score probe ' + objective + ' run queqiao ' + name);
+  await rcon('execute store success score probe ' + objective + ' run queqiao ' + invocation);
   const result = await rcon('scoreboard players get probe ' + objective);
   const match = result.match(/\bhas (-?\d+) \[/);
   assert(match, 'Unexpected scoreboard response: ' + result);
   return Number(match[1]) === 1;
+}
+async function fabricArguments() {
+  const argName = name + 'args';
+  const child = (literal, type) => ({ name: literal, description: 'Argument probe',
+    arguments: [{ name: 'value', type, required: true }] });
+  const registered = await api('register_command', {
+    name: argName, description: 'Argument probe', lifecycle: 'session',
+    requires_permission: false, children: [child('word', 'WORD'), child('string', 'STRING')],
+  });
+  assert(registered.code === 200 && registered.data === argName, JSON.stringify(registered));
+  try {
+    for (const [suffix, expected] of [
+      ['word alpha', true], ['word 中文', false], ['string "中文"', true],
+      ['string "中文', false], ['WORD alpha', false],
+    ]) {
+      assert.strictEqual(await executable(argName + ' ' + suffix), expected,
+        'Unexpected Brigadier argument result for ' + suffix);
+    }
+  } finally {
+    const removed = await api('unregister_command', { name: argName });
+    assert(removed.code === 200 && removed.data === argName, JSON.stringify(removed));
+  }
+  console.log('✓ Brigadier WORD, STRING and literal parsing');
+}
+async function paperProbe() {
+  const missing = '命令参数或子命令不正确。';
+  const rootHelp = '请使用帮助命令查看可用子命令';
+  const paperDefinition = lifecycle => ({
+    ...definition(lifecycle), arguments: [{ name: 'token', type: 'WORD', required: true }],
+  });
+  const reply = async suffix => (await rcon('queqiao ' + name + suffix)).trim();
+  async function expectRoot() {
+    const text = await reply('');
+    assert(text.includes(rootHelp) && !text.includes(missing),
+      'Expected root help after removal, got: ' + JSON.stringify(text));
+  }
+  await expectRoot();
+  const registered = await api('register_command', paperDefinition('session'));
+  assert(registered.code === 200 && registered.data === name, JSON.stringify(registered));
+  const invalid = await reply('');
+  assert(invalid.includes(missing), 'Expected dynamic missing-argument reply, got: ' + JSON.stringify(invalid));
+  const valid = await reply(' alpha');
+  assert.strictEqual(valid, '', 'Expected silent valid invocation, got: ' + JSON.stringify(valid));
+  const removed = await api('unregister_command', { name });
+  assert(removed.code === 200 && removed.data === name, JSON.stringify(removed));
+  await expectRoot();
+  const owned = await api('register_command', paperDefinition('connection'));
+  assert(owned.code === 200 && owned.data === name, JSON.stringify(owned));
+  assert((await reply('')).includes(missing), 'Connection registration positive control failed');
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('WebSocket close timeout')), 5000);
+    ws.once('close', () => { clearTimeout(timer); resolve(); });
+    ws.terminate();
+  });
+  // Observe removal before issuing any new API request.
+  let removedOnDisconnect = false;
+  for (let i = 0; i < 40; i++) {
+    const text = await reply('');
+    if (text.includes(rootHelp) && !text.includes(missing)) { removedOnDisconnect = true; break; }
+    assert(text.includes(missing), 'Unexpected Paper reply: ' + JSON.stringify(text));
+    await sleep(250);
+  }
+  assert(removedOnDisconnect, 'Paper connection command remained after disconnect');
+  await expectRoot();
+  await connect();
+  const absent = await api('unregister_command', { name });
+  assert.strictEqual(absent.code, 404, 'Disconnected definition still in registry');
+  console.log('✓ Paper command replies, unregister and disconnect cleanup');
 }
 async function assertStable(expected, duration = 7000) {
   const deadline = Date.now() + duration;
@@ -186,11 +254,17 @@ async function timeoutResponse(apiName, data) {
 }
 
 (async () => {
-  assert.strictEqual(process.env.QQ_ALLOW_THREAD_SUSPEND, '1',
+  const mode = process.env.QQ_FAULT_MODE || 'fabric';
+  assert(['fabric', 'paper'].includes(mode), 'Invalid QQ_FAULT_MODE');
+  if (mode === 'fabric') assert.strictEqual(process.env.QQ_ALLOW_THREAD_SUSPEND, '1',
     'Set QQ_ALLOW_THREAD_SUSPEND=1 only for a disposable loopback test server');
   let created = false;
   try {
     await connect();
+    if (mode === 'paper') {
+      await paperProbe();
+      return;
+    }
     await rcon('scoreboard objectives add ' + objective + ' dummy');
     const check = await rcon('scoreboard players set probe ' + objective + ' 0');
     assert(!/unknown|not found|error/i.test(check), 'Cannot create scoreboard: ' + check);
@@ -210,6 +284,7 @@ async function timeoutResponse(apiName, data) {
     const removed = await api('unregister_command', { name });
     assert(removed.code === 200 && removed.data === name, JSON.stringify(removed));
     assert.strictEqual(await executable(), false);
+    await fabricArguments();
 
     const owned = await api('register_command', definition('connection'));
     assert(owned.code === 200 && owned.data === name, JSON.stringify(owned));
