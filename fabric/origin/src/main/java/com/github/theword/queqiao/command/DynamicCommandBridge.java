@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.theword.queqiao.core.command.ArgumentSpec;
+import io.github.theword.queqiao.core.command.dynamic.DynamicCommandArguments;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandNode;
 import io.github.theword.queqiao.core.platform.PlatformResult;
@@ -21,7 +22,6 @@ import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -246,11 +246,8 @@ public final class DynamicCommandBridge {
                 CommandManager.argument(spec.getName(), argumentType(spec));
         if (!spec.getSuggestions().isEmpty()) {
             builder.suggests((context, suggestionsBuilder) -> {
-                String remaining = suggestionsBuilder.getRemaining().toLowerCase(Locale.ROOT);
-                for (String suggestion : spec.getSuggestions()) {
-                    if (suggestion.toLowerCase(Locale.ROOT).startsWith(remaining)) {
-                        suggestionsBuilder.suggest(suggestion);
-                    }
+                for (String suggestion : DynamicCommandArguments.suggest(spec, suggestionsBuilder.getRemaining())) {
+                    suggestionsBuilder.suggest(suggestion);
                 }
                 return suggestionsBuilder.buildFuture();
             });
