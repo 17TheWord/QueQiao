@@ -1,6 +1,7 @@
 package com.github.theword.queqiao.command;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -24,10 +25,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
 
 /**
  * 动态命令与 Brigadier 命令树的桥接
@@ -40,6 +43,9 @@ public final class DynamicCommandBridge {
     private final LiteralCommandNode<ServerCommandSource> rootNode;
     private final Predicate<ServerCommandSource> permissionCheck;
     private final Set<String> dynamicNames = new HashSet<>();
+    // 正常同步与停服清理可能交错。清理开始时唤醒等待已失效快照的工作线程，
+    // 不等待主线程真正执行队列中的旧任务。
+    private final Map<CompletableFuture<Void>, BooleanSupplier> pendingCommits = new ConcurrentHashMap<>();
 
     public DynamicCommandBridge(
             LiteralCommandNode<ServerCommandSource> rootNode,
@@ -60,43 +66,60 @@ public final class DynamicCommandBridge {
     public PlatformResult<Void> syncDynamicCommands(
             MinecraftServer server,
             List<DynamicCommandDefinition> definitions) {
+        return syncDynamicCommands(server, definitions, () -> true, definition -> true);
+    }
+
+    public PlatformResult<Void> syncDynamicCommands(
+            MinecraftServer server,
+            List<DynamicCommandDefinition> definitions,
+            BooleanSupplier canCommit,
+            Predicate<DynamicCommandDefinition> isActive) {
         if (definitions == null) {
             return PlatformResult.failure(PlatformResultCode.INVALID_ARGUMENT, "动态命令定义不能为 null");
         }
         try {
             if (server.isOnThread()) {
-                applyDefinitions(definitions);
+                applyIfCurrent(definitions, canCommit, isActive);
                 refreshPlayers(server);
             } else {
                 // 超时只能撤销尚未提交的快照；已开始提交时，以命令树的实际结果为准。
                 CompletableFuture<Void> commit = new CompletableFuture<>();
-                server.execute(() -> {
-                    synchronized (commit) {
-                        if (commit.isCancelled()) {
-                            return;
-                        }
-                        try {
-                            applyDefinitions(definitions);
-                            commit.complete(null);
-                        } catch (RuntimeException e) {
-                            commit.completeExceptionally(e);
-                            return;
-                        }
-                    }
-                    refreshPlayers(server);
-                });
+                pendingCommits.put(commit, canCommit);
                 try {
-                    commit.get(5, TimeUnit.SECONDS);
-                } catch (InterruptedException | TimeoutException e) {
-                    synchronized (commit) {
-                        if (commit.cancel(false)) {
-                            throw e;
+                    // 覆盖停服在前置检查与登记之间发生的窗口。
+                    if (!canCommit.getAsBoolean()) {
+                        return PlatformResult.failure(PlatformResultCode.FAILED, "动态命令同步已失效");
+                    }
+                    server.execute(() -> {
+                        synchronized (commit) {
+                            if (commit.isCancelled()) {
+                                return;
+                            }
+                            try {
+                                applyIfCurrent(definitions, canCommit, isActive);
+                                commit.complete(null);
+                            } catch (RuntimeException e) {
+                                commit.completeExceptionally(e);
+                                return;
+                            }
                         }
+                        refreshPlayers(server);
+                    });
+                    try {
+                        commit.get(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException | TimeoutException e) {
+                        synchronized (commit) {
+                            if (commit.cancel(false)) {
+                                throw e;
+                            }
+                        }
+                        if (e instanceof InterruptedException) {
+                            Thread.currentThread().interrupt();
+                        }
+                        commit.join();
                     }
-                    if (e instanceof InterruptedException) {
-                        Thread.currentThread().interrupt();
-                    }
-                    commit.join();
+                } finally {
+                    pendingCommits.remove(commit);
                 }
             }
             return PlatformResult.success(null);
@@ -116,6 +139,18 @@ public final class DynamicCommandBridge {
         }
     }
 
+    private void cancelExpiredCommits() {
+        pendingCommits.forEach((commit, canCommit) -> {
+            if (!canCommit.getAsBoolean()) {
+                synchronized (commit) {
+                    if (!canCommit.getAsBoolean()) {
+                        commit.cancel(false);
+                    }
+                }
+            }
+        });
+    }
+
     private void refreshPlayers(MinecraftServer server) {
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             try {
@@ -126,7 +161,21 @@ public final class DynamicCommandBridge {
         }
     }
 
+    private void applyIfCurrent(List<DynamicCommandDefinition> definitions,
+                                BooleanSupplier canCommit,
+                                Predicate<DynamicCommandDefinition> isActive) {
+        if (!canCommit.getAsBoolean()) {
+            throw new IllegalStateException("动态命令同步已失效");
+        }
+        applyDefinitions(definitions, isActive);
+    }
+
     void applyDefinitions(List<DynamicCommandDefinition> definitions) {
+        applyDefinitions(definitions, definition -> true);
+    }
+
+    private void applyDefinitions(List<DynamicCommandDefinition> definitions,
+                                  Predicate<DynamicCommandDefinition> isActive) {
         // 先校验整份快照，避免后面的定义冲突时破坏现有命令树。
         Map<String, LiteralCommandNode<ServerCommandSource>> replacements = new LinkedHashMap<>();
         Set<String> hidden = new HashSet<>();
@@ -143,7 +192,7 @@ public final class DynamicCommandBridge {
             if (definition.isRequiresPermission()) {
                 builder.requires(permissionCheck);
             }
-            appendContents(builder, definition.getRoot());
+            appendContents(builder, definition.getRoot(), () -> isActive.test(definition));
             replacements.put(name, builder.build());
             if (!definition.isListed()) {
                 hidden.add(name);
@@ -172,26 +221,26 @@ public final class DynamicCommandBridge {
 
     private static void appendContents(
             ArgumentBuilder<ServerCommandSource, ?> builder,
-            DynamicCommandNode node) {
+            DynamicCommandNode node, BooleanSupplier isActive) {
         for (DynamicCommandNode child : node.getChildren()) {
-            builder.then(buildLiteral(child));
+            builder.then(buildLiteral(child, isActive));
         }
         if (!node.getArguments().isEmpty()) {
-            builder.then(buildArguments(node.getArguments(), 0));
+            builder.then(buildArguments(node.getArguments(), 0, isActive));
         } else if (node.getChildren().isEmpty()) {
-            builder.executes(context -> 1);
+            builder.executes(context -> executeIfActive(isActive));
         }
     }
 
-    private static LiteralArgumentBuilder<ServerCommandSource> buildLiteral(DynamicCommandNode node) {
+    private static LiteralArgumentBuilder<ServerCommandSource> buildLiteral(DynamicCommandNode node, BooleanSupplier isActive) {
         LiteralArgumentBuilder<ServerCommandSource> builder = CommandManager.literal(node.getName());
-        appendContents(builder, node);
+        appendContents(builder, node, isActive);
         return builder;
     }
 
     private static RequiredArgumentBuilder<ServerCommandSource, String> buildArguments(
             List<ArgumentSpec> arguments,
-            int index) {
+            int index, BooleanSupplier isActive) {
         ArgumentSpec spec = arguments.get(index);
         RequiredArgumentBuilder<ServerCommandSource, String> builder =
                 CommandManager.argument(spec.getName(), argumentType(spec));
@@ -207,11 +256,19 @@ public final class DynamicCommandBridge {
             });
         }
         if (index + 1 < arguments.size()) {
-            builder.then(buildArguments(arguments, index + 1));
+            builder.then(buildArguments(arguments, index + 1, isActive));
         } else {
-            builder.executes(context -> 1);
+            builder.executes(context -> executeIfActive(isActive));
         }
         return builder;
+    }
+
+    private static int executeIfActive(BooleanSupplier isActive) throws CommandSyntaxException {
+        // 不把有效性放进 requires：平台刷新玩家命令树时 Core 事务可能尚未提交。
+        if (!isActive.getAsBoolean()) {
+            throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+        }
+        return 1;
     }
 
     private static StringArgumentType argumentType(ArgumentSpec spec) {

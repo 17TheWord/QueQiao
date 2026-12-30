@@ -36,6 +36,10 @@ public class CommandExecutor implements TabExecutor {
         List<DynamicCommandDefinition> dynamicCommands = dynamicCommands(runtime);
         DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands, args);
         if (definition != null) {
+            if (!((PlatformContext) runtime.getPlatformContext()).isDynamicCommandActive(definition)) {
+                commandSender.sendMessage("动态命令已失效。");
+                return false;
+            }
             if (definition.isRequiresPermission()
                     && !commandSender.hasPermission("queqiao." + definition.getName())) {
                 commandSender.sendMessage("您没有权限执行此命令。");

@@ -32,6 +32,8 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.Locale;
 
 @Mod.EventBusSubscriber(modid = BaseConstant.MOD_ID)
@@ -66,11 +68,19 @@ public class CommandExecutor {
     public static PlatformResult<Void> syncDynamicCommands(
             MinecraftServer server,
             List<DynamicCommandDefinition> definitions) {
+        return syncDynamicCommands(server, definitions, () -> true, definition -> true);
+    }
+
+    public static PlatformResult<Void> syncDynamicCommands(
+            MinecraftServer server,
+            List<DynamicCommandDefinition> definitions,
+            BooleanSupplier canCommit,
+            Predicate<DynamicCommandDefinition> isActive) {
         DynamicCommandBridge bridge = dynamicCommandBridge;
         if (bridge == null) {
             return PlatformResult.failure(PlatformResultCode.FAILED, "命令表尚未初始化");
         }
-        return bridge.syncDynamicCommands(server, definitions);
+        return bridge.syncDynamicCommands(server, definitions, canCommit, isActive);
     }
 
     /**

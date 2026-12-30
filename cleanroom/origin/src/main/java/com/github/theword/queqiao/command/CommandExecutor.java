@@ -94,6 +94,10 @@ public class CommandExecutor extends CommandBase {
         List<DynamicCommandDefinition> definitions = dynamicCommands(runtime);
         DynamicCommandDefinition dynamic = DynamicCommandSupport.find(definitions, args);
         if (dynamic != null) {
+            if (!((PlatformContext) runtime.getPlatformContext()).isDynamicCommandActive(dynamic)) {
+                new ForgeCommandContext(sender).reply("动态命令已失效。");
+                return;
+            }
             if (!canExecuteDynamic(sender, dynamic)) {
                 sender.sendMessage(new TextComponentString("您没有权限执行此命令。"));
             } else if (!DynamicCommandSupport.isValidInvocation(dynamic, args)) {
@@ -110,7 +114,8 @@ public class CommandExecutor extends CommandBase {
      */
     public static boolean canForwardDynamic(QueQiaoRuntime runtime, ICommandSender sender, String[] args) {
         DynamicCommandDefinition definition = DynamicCommandSupport.find(dynamicCommands(runtime), args);
-        return definition == null || (canExecuteDynamic(sender, definition)
+        return definition == null || (((PlatformContext) runtime.getPlatformContext()).isDynamicCommandActive(definition)
+                && canExecuteDynamic(sender, definition)
                 && DynamicCommandSupport.isValidInvocation(definition, args));
     }
 
