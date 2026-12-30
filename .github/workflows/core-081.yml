@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v6
         if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
         with:
-          ref: 6e97fc90ef318a47b6ac99784329ac0a522ed14c
+          ref: 3078f39e2f80b94342f62f141d46dff4511cb334
           path: fault-probe
       - name: Dynamic command fault probe
         if: matrix.config.mc-loader == 'fabric' && matrix.config.mc-version == '1.21.11'
