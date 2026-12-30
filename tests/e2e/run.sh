@@ -44,8 +44,20 @@ else
 fi
 LOG="$RUN_DIR/server-e2e.log"
 if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
-  if [[ "$SKIP_SERVER" -eq 1 || ! "$LOADER_NAME" =~ ^(gtnh|cleanroom)$ || -d "$RUN_DIR" && -n "$(find "$RUN_DIR" -mindepth 1 -print -quit)" ]]; then
-    echo "旧版补全探针只允许 GTNH/Cleanroom 的全新测试服" >&2
+  if [[ "$SKIP_SERVER" -eq 1 || ! "$LOADER_NAME" =~ ^(gtnh|cleanroom)$ ]]; then
+    echo "旧版补全探针只允许 GTNH/Cleanroom 的独立测试服" >&2
+    exit 64
+  fi
+  # ForgeGradle and Cleanroom may pre-create development artifacts in run/.
+  # Refuse any pre-existing mutable server or world data, even on CI.
+  for existing in "$RUN_DIR/server.properties" "$RUN_DIR/config/QueQiao" "$RUN_DIR/world" "$RUN_DIR/ops.txt" "$RUN_DIR/ops.json"; do
+    if [[ -e "$existing" || -L "$existing" ]]; then
+      echo "拒绝覆盖旧服测试数据: $existing" >&2
+      exit 64
+    fi
+  done
+  if [[ -L "$RUN_DIR" || -L "$RUN_DIR/config" ]]; then
+    echo "拒绝使用符号链接测试目录" >&2
     exit 64
   fi
 fi
@@ -64,6 +76,14 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null
     sleep 3
     kill -9 "$SERVER_PID" 2>/dev/null
+  fi
+  if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
+    if [[ -n "$SERVER_PID" ]]; then
+      kill -TERM -- "-$SERVER_PID" 2>/dev/null || true
+      sleep 3
+      kill -KILL -- "-$SERVER_PID" 2>/dev/null || true
+    fi
+    exit "$code"
   fi
   # 兜底：gradlew 会 fork 出真正的 MC 进程，父进程被杀后子进程可能残留
   case "$(uname -s)" in
@@ -144,14 +164,20 @@ if [[ "$SKIP_SERVER" -eq 0 ]]; then
   # 仓库里的 gradlew 没有 exec bit（git 记录为 100644），
   # Linux 上直接 ./gradlew 会 Permission denied；Windows 因不认 exec bit 所以本地测不出来
   chmod +x "$TARGET_ABS/gradlew" 2>/dev/null || true
-  ( cd "$TARGET_ABS" && ./gradlew runServer --console=plain ) > "$LOG" 2>&1 &
+  if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
+    ( cd "$TARGET_ABS" && exec setsid bash gradlew --no-daemon --console=plain runServer ) > "$LOG" 2>&1 &
+  else
+    ( cd "$TARGET_ABS" && ./gradlew runServer --console=plain ) > "$LOG" 2>&1 &
+  fi
   SERVER_PID=$!
 
   echo "→ 等待 WebSocket Server 就绪（端口 $WS_PORT，最多 600 秒）…"
   READY=0
   for _ in $(seq 1 300); do
     # 探端口比 grep 日志可靠：gradlew 输出重定向到文件时会被块缓冲，日志可能迟迟不落盘
-    if port_listening "$WS_PORT"; then READY=1; break; fi
+    if port_listening "$WS_PORT"; then
+      if [[ "$LEGACY_COMPLETION" -eq 0 ]] || grep -q 'Done (' "$LOG"; then READY=1; break; fi
+    fi
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
     sleep 2
   done
