@@ -6,7 +6,7 @@
  * 验证目标不是「HTTP 返回 200」，而是「消息真的到达了玩家客户端」。
  *
  * 用法：
- *   node e2e.js [--ws-port 8080] [--mc-port 25565] [--version 26.1] [--server-name Server]
+ *   node e2e.js [--loader spigot] [--ws-port 8080] [--mc-port 25565] [--version 26.1] [--server-name Server]
  */
 
 const WebSocket = require('ws');
@@ -16,6 +16,7 @@ function arg(name, fallback) {
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
 
+const LOADER = arg('loader', '');
 const WS_PORT = arg('ws-port', '8080');
 const MC_PORT = parseInt(arg('mc-port', '25565'), 10);
 const MC_VERSION = arg('version', '26.1');
@@ -129,16 +130,28 @@ async function testApi(ws) {
     record('  └ 状态快照字段完整',
       !!(d.server_type && d.server_version && d.cpu_information && d.memory_information),
       `${d.server_type}/${d.server_version}`);
-    let perf = d;
-    for (let i = 0; i < 8
-      && !(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'); i++) {
-      await sleep(2000);
-      const retry = await api(ws, 'get_status', {});
-      perf = retry.data || {};
+    if (LOADER === 'spigot') {
+      // Spigot 当前不实现 TPS/MSPT；可缺失，但已返回的指标必须合法。
+      const optionalNumber = (value) => value == null || Number.isFinite(value);
+      const validTps = d.tps == null || (
+        typeof d.tps === 'object' && !Array.isArray(d.tps)
+        && ['1m', '5m', '15m'].every((window) => optionalNumber(d.tps[window]))
+      );
+      record('  └ 性能字段（Spigot 可缺失）',
+        d.server_type === 'spigot' && validTps && optionalNumber(d.mspt),
+        `tps=${d.tps ? d.tps['1m'] : 'null'} mspt=${d.mspt}`);
+    } else {
+      let perf = d;
+      for (let i = 0; i < 8
+        && !(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'); i++) {
+        await sleep(2000);
+        const retry = await api(ws, 'get_status', {});
+        perf = retry.data || {};
+      }
+      record('  └ 性能字段（tps/mspt）',
+        !!(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'),
+        `tps=${perf.tps ? perf.tps['1m'] : 'null'} mspt=${perf.mspt}`);
     }
-    record('  └ 性能字段（tps/mspt）',
-      !!(perf.tps && typeof perf.tps['1m'] === 'number' && typeof perf.mspt === 'number'),
-      `tps=${perf.tps ? perf.tps['1m'] : 'null'} mspt=${perf.mspt}`);
   } catch (e) { record('get_status', false, e.message); }
 
   try {
