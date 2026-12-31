@@ -21,7 +21,7 @@ import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.server.ServerLoadEvent;
+import io.papermc.paper.threadedregions.RegionizedServerInitEvent;
 
 public class EventProcessor implements Listener {
 
@@ -32,7 +32,7 @@ public class EventProcessor implements Listener {
     }
 
     @EventHandler
-    public void onServerLoad(ServerLoadEvent event) {
+    public void onServerInit(RegionizedServerInitEvent event) {
         plugin.initRuntime();
     }
 

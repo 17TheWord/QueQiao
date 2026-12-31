@@ -17,7 +17,7 @@ public final class QueQiao extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        // Folia 中插件加载过早，工具包初始化位于 EventProcessor 的 ServerLoadEvent 事件
+        // Folia 在区域开始 tick 前初始化 Runtime，避免 RCON 监听未就绪。
         instance = this;
 
         Bukkit.getPluginManager().registerEvents(new EventProcessor(this), this);
@@ -39,7 +39,7 @@ public final class QueQiao extends JavaPlugin {
     }
 
     /**
-     * 在服务器加载完成后初始化 core 运行时（仅执行一次）。
+     * 在 RegionizedServerInitEvent 中初始化 Core Runtime（仅执行一次）。
      */
     public synchronized void initRuntime() {
         if (platformContext != null) return;
