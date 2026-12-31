@@ -90,4 +90,15 @@ if [[ "$ready" != 1 ]]; then
   tail -100 "$log" >&2
   exit 66
 fi
-node "$test_dir/dynamic-faults.js"
+if node "$test_dir/dynamic-faults.js"; then
+  exit 0
+fi
+if [[ "$mode" == fabric ]]; then
+  mapfile -t server_jvms < <(jcmd -l | awk '/devlaunchinjector[.]Main|KnotServer/ {print $1}')
+  if [[ "${#server_jvms[@]}" == 1 ]]; then
+    timeout 15s jcmd "${server_jvms[0]}" Thread.print -l > "$run/fault-thread-dump.log" 2>&1 || true
+  else
+    echo "No unique test server JVM for thread dump" > "$run/fault-thread-dump.log"
+  fi
+fi
+exit 1

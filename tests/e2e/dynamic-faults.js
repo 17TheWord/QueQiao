@@ -298,10 +298,10 @@ function controller(helper = 'FaultThreadControl.java', helperArgs = []) {
   });
   // The debugger may exit or disconnect before the next write.
   child.stdin.on('error', e => { ended = e; if (waiter) { waiter.reject(e); waiter = null; } });
-  async function expect(wanted) {
+  async function expect(wanted, timeout = 20000) {
     const line = queue.length ? queue.shift() : await new Promise((resolve, reject) => {
       if (ended) return reject(ended);
-      const timer = setTimeout(() => { waiter = null; reject(new Error('JDI timeout: ' + wanted)); }, 20000);
+      const timer = setTimeout(() => { waiter = null; reject(new Error('JDI timeout: ' + wanted)); }, timeout);
       waiter = { resolve: v => { clearTimeout(timer); resolve(v); },
         reject: e => { clearTimeout(timer); reject(e); } };
     });
@@ -388,7 +388,7 @@ async function shutdownDuringCommit() {
     const pending = api('register_command', { ...definition('session'), name: lateName })
       .then(response => ({ response }), error => ({ error }));
     await control.expect('COMMIT_PENDING');
-    await control.expect('STOPPED');
+    await control.expect('STOPPED', 40000);
     const result = await pending;
     if (result.response) {
       assert.strictEqual(result.response.code, 503, JSON.stringify(result.response));
@@ -426,7 +426,7 @@ async function timeoutResponse(apiName, data) {
   assert(['fabric', 'paper'].includes(mode), 'Invalid QQ_FAULT_MODE');
   if (mode === 'fabric') assert.strictEqual(process.env.QQ_ALLOW_THREAD_SUSPEND, '1',
     'Set QQ_ALLOW_THREAD_SUSPEND=1 only for a disposable loopback test server');
-  let created = false;
+  let created = false, originalFailure = null;
   try {
     await connect();
     if (mode === 'paper') {
@@ -502,11 +502,21 @@ async function timeoutResponse(apiName, data) {
       await partialCommitFailure();
       await shutdownDuringCommit();
     }
+  } catch (error) {
+    originalFailure = error;
+    throw error;
   } finally {
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { await api('unregister_command', { name }); } catch { /* cleanup */ }
       ws.close();
     }
-    if (created) await rcon('scoreboard objectives remove ' + objective);
+    if (created) {
+      try {
+        await rcon('scoreboard objectives remove ' + objective);
+      } catch (cleanupError) {
+        if (!originalFailure) throw cleanupError;
+        console.error('Scoreboard cleanup failed:', cleanupError.message);
+      }
+    }
   }
 })().catch(e => { console.error(e.stack); process.exitCode = 1; });

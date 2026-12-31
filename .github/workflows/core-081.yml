@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: 17TheWord/queqiao-core
-          ref: e85aeeb1cab43962491836f075e0b43d693f3c1c
+          ref: b7e131a818f00f2105450f093d1b8125e24a18a9
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -26,13 +26,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build pinned Core candidate
         run: |
-          test "$(git rev-parse HEAD)" = "e85aeeb1cab43962491836f075e0b43d693f3c1c"
-          ./gradlew publishToMavenLocal -PprojectVersion=0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c -PsigningRequired=false --console=plain
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/core-*.jar
+          test "$(git rev-parse HEAD)" = "b7e131a818f00f2105450f093d1b8125e24a18a9"
+          ./gradlew publishToMavenLocal -PprojectVersion=0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9 -PsigningRequired=false --console=plain
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9/core-*.jar
       - uses: actions/upload-artifact@v4
         with:
           name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9/
           if-no-files-found: error
   targets:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v6
       - id: plan
         run: |
-          test "$(tr -d '\r\n' < tool_version.txt)" = "0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c"
+          test "$(tr -d '\r\n' < tool_version.txt)" = "0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9"
           bash matrix.sh -path spigot,forge,neoforge,fabric,paper,velocity -loader all -version all
 
   verify:
@@ -62,10 +62,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9/
       - name: Select candidate dependency
         run: |
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-e85aeeb1cab43962491836f075e0b43d693f3c1c/core-*.jar
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.2-candidate-b7e131a818f00f2105450f093d1b8125e24a18a9/core-*.jar
           mkdir -p ~/.gradle/init.d
           printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
       - run: bash init.sh

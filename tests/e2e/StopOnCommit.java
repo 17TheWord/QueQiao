@@ -58,7 +58,34 @@ class StopOnCommit {
         ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor();
         try {
             watchdog.schedule(() -> {
-                try { vm.dispose(); } catch (RuntimeException ignored) { }
+                try {
+                    vm.suspend();
+                    for (ThreadReference thread : vm.allThreads()) {
+                        String name = thread.name();
+                        if (!name.equals("Server thread") && !name.contains("WebSocket")
+                                && !name.contains("QueQiao")) continue;
+                        System.err.println("Shutdown timeout thread: " + name + " status=" + thread.status());
+                        try {
+                            ObjectReference monitor = thread.currentContendedMonitor();
+                            if (monitor != null) {
+                                ThreadReference owner = monitor.owningThread();
+                                System.err.println("  contended " + monitor.referenceType().name()
+                                        + " owned by " + (owner == null ? "unknown" : owner.name()));
+                            }
+                            for (StackFrame frame : thread.frames()) {
+                                System.err.println("  at " + frame.location().declaringType().name()
+                                        + "." + frame.location().method().name() + ":" + frame.location().lineNumber());
+                            }
+                        } catch (Exception error) {
+                            System.err.println("  thread inspection failed: " + error);
+                        }
+                    }
+                } catch (RuntimeException error) {
+                    System.err.println("Shutdown timeout diagnosis failed: " + error);
+                } finally {
+                    try { vm.resume(); } catch (RuntimeException ignored) { }
+                    try { vm.dispose(); } catch (RuntimeException ignored) { }
+                }
             }, 30, TimeUnit.SECONDS);
             List<ThreadReference> threads = vm.allThreads().stream()
                     .filter(t -> t.name().equals("Server thread")).toList();
