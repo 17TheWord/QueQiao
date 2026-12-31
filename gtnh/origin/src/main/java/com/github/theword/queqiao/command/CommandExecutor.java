@@ -39,6 +39,7 @@ public class CommandExecutor extends CommandBase {
 
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
+        if (!canCommandSenderUseCommand(sender)) return Collections.emptyList();
         QueQiaoRuntime runtime = QueQiao.getRuntime();
         if (runtime == null) return Collections.emptyList();
 

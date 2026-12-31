@@ -46,6 +46,7 @@ public class CommandExecutor extends CommandBase {
 
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
+        if (!checkPermission(server, sender)) return Collections.emptyList();
         QueQiaoRuntime runtime = QueQiao.getRuntime();
         if (runtime == null) return Collections.emptyList();
 
