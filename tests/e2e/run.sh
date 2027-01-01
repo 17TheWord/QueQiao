@@ -17,11 +17,13 @@ TARGET="${1:-}"
 shift || true
 
 SKIP_SERVER=0
+CAPABILITIES_ONLY=0
 MC_PORT=25565
 WS_PORT=8080
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --skip-server) SKIP_SERVER=1; shift ;;
+    --capabilities-only) CAPABILITIES_ONLY=1; shift ;;
     --mc-port) MC_PORT="$2"; shift 2 ;;
     --ws-port) WS_PORT="$2"; shift 2 ;;
     *) echo "未知参数: $1"; exit 64 ;;
@@ -180,6 +182,10 @@ cd "$ROOT/tests/e2e" || exit 67
 [[ -d node_modules ]] || npm i --no-audit --no-fund > /dev/null 2>&1
 
 echo "→ 执行 e2e 验证"
-node e2e.js --loader "$LOADER_NAME" --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
+if [[ "$CAPABILITIES_ONLY" -eq 1 ]]; then
+  node capabilities-check.js "$LOADER_NAME" "$WS_PORT"
+else
+  node e2e.js --loader "$LOADER_NAME" --ws-port "$WS_PORT" --mc-port "$MC_PORT" --version "$MC_VERSION"
+fi
 TEST_CODE=$?
 exit $TEST_CODE

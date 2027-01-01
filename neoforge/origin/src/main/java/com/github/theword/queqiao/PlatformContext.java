@@ -11,6 +11,12 @@ import io.github.theword.queqiao.core.event.model.TpsInformation;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
 import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
+import java.util.Map;
+import net.neoforged.fml.ModList;
+import io.github.theword.queqiao.core.constant.BaseConstant;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
@@ -41,7 +47,35 @@ import java.util.concurrent.TimeUnit;
  * <p>线程契约：core 可能从 WebSocket 工作线程直接调用这里的方法，
  * 本实现只做"发包"这类线程安全的操作，因此不做主线程调度。
  */
-public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Component, ServerPlayer> {
+public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Component, ServerPlayer>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    private static final Map<String, Support> API_SUPPORT = Map.ofEntries(
+            Map.entry(Api.BROADCAST, Support.SUPPORTED),
+            Map.entry(Api.SEND_TITLE, Support.SUPPORTED),
+            Map.entry(Api.SEND_ACTIONBAR, Support.SUPPORTED),
+            Map.entry(Api.SEND_PRIVATE_MSG, Support.SUPPORTED),
+            Map.entry(Api.SEND_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER_LIST, Support.SUPPORTED),
+            Map.entry(Api.GET_WORLD_LIST, Support.SUPPORTED),
+            Map.entry(Api.GET_WORLD, Support.SUPPORTED),
+            Map.entry(Api.REGISTER_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.UNREGISTER_COMMAND, Support.SUPPORTED));
+
+    // Read the installed plugin/mod version once when the context is created.
+    private final String queQiaoVersion = ModList.get().getModContainerById(BaseConstant.MOD_ID)
+            .map(container -> container.getModInfo().getVersion().toString()).orElse(null);
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return queQiaoVersion;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。

@@ -8,6 +8,10 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
+import java.util.Map;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
@@ -28,7 +32,34 @@ import java.util.concurrent.TimeUnit;
 /**
  * Velocity 平台上下文：core 与 Velocity 代理之间的唯一接入点。
  */
-public class PlatformContext extends AbstractPlatformContext<ProxyServer, Component, Player> {
+public class PlatformContext extends AbstractPlatformContext<ProxyServer, Component, Player>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    private static final Map<String, Support> API_SUPPORT = Map.ofEntries(
+            Map.entry(Api.BROADCAST, Support.SUPPORTED),
+            Map.entry(Api.SEND_TITLE, Support.SUPPORTED),
+            Map.entry(Api.SEND_ACTIONBAR, Support.SUPPORTED),
+            Map.entry(Api.SEND_PRIVATE_MSG, Support.SUPPORTED),
+            Map.entry(Api.SEND_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER_LIST, Support.SUPPORTED),
+            Map.entry(Api.GET_WORLD_LIST, Support.UNSUPPORTED),
+            Map.entry(Api.GET_WORLD, Support.UNSUPPORTED),
+            Map.entry(Api.REGISTER_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.UNREGISTER_COMMAND, Support.SUPPORTED));
+
+    // Read the installed plugin/mod version once when the context is created.
+    private final String queQiaoVersion = BuildConstants.VERSION;
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return queQiaoVersion;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。

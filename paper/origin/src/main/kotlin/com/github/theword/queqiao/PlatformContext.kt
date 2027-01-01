@@ -12,6 +12,10 @@ import io.github.theword.queqiao.core.event.model.TpsInformation
 import io.github.theword.queqiao.core.event.model.TranslateModel
 import io.github.theword.queqiao.core.event.model.WorldModel
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider.Support
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider
 import io.github.theword.queqiao.core.platform.PlatformResult
 import io.github.theword.queqiao.core.platform.PlatformResultCode
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime
@@ -45,7 +49,28 @@ interface DynamicCommandSyncCompatibility {
  * 而 Bukkit 的部分 API 要求主线程；本实现只使用线程安全的发送接口。
  */
 class PlatformContext(server: Server) :
-    AbstractPlatformContext<Server, Component, Player>(server), DynamicCommandSyncCompatibility {
+    AbstractPlatformContext<Server, Component, Player>(server), DynamicCommandSyncCompatibility,
+    PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    private val apiSupport: Map<String, Support> = java.util.Collections.unmodifiableMap(mapOf(
+        Api.BROADCAST to Support.SUPPORTED,
+        Api.SEND_TITLE to Support.SUPPORTED,
+        Api.SEND_ACTIONBAR to Support.SUPPORTED,
+        Api.SEND_PRIVATE_MSG to Support.SUPPORTED,
+        Api.SEND_COMMAND to Support.SUPPORTED,
+        Api.GET_PLAYER to Support.SUPPORTED,
+        Api.GET_PLAYER_LIST to Support.SUPPORTED,
+        Api.GET_WORLD_LIST to Support.SUPPORTED,
+        Api.GET_WORLD to Support.SUPPORTED,
+        Api.REGISTER_COMMAND to Support.SUPPORTED,
+        Api.UNREGISTER_COMMAND to Support.SUPPORTED
+    ))
+    private val installedQueQiaoVersion: String = QueQiao.instance.pluginMeta.version
+
+    override fun platformApiSupport(): Map<String, Support> = apiSupport
+
+    override fun getQueQiaoVersion(): String = installedQueQiaoVersion
+
 
     /**
      * 由 [QueQiao] 在 Runtime 创建后回填，用于读取消息前缀。

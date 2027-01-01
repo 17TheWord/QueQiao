@@ -7,6 +7,10 @@ import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
+import java.util.Map;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
@@ -33,7 +37,34 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Spigot 没有结构化消息组件，{@code C} 取 Bungee 的 {@code BaseComponent[]}。
  */
-public class PlatformContext extends AbstractPlatformContext<Server, BaseComponent[], Player> {
+public class PlatformContext extends AbstractPlatformContext<Server, BaseComponent[], Player>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    private static final Map<String, Support> API_SUPPORT = Map.ofEntries(
+            Map.entry(Api.BROADCAST, Support.SUPPORTED),
+            Map.entry(Api.SEND_TITLE, Support.SUPPORTED),
+            Map.entry(Api.SEND_ACTIONBAR, Support.SUPPORTED),
+            Map.entry(Api.SEND_PRIVATE_MSG, Support.SUPPORTED),
+            Map.entry(Api.SEND_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER, Support.SUPPORTED),
+            Map.entry(Api.GET_PLAYER_LIST, Support.SUPPORTED),
+            Map.entry(Api.GET_WORLD_LIST, Support.SUPPORTED),
+            Map.entry(Api.GET_WORLD, Support.SUPPORTED),
+            Map.entry(Api.REGISTER_COMMAND, Support.SUPPORTED),
+            Map.entry(Api.UNREGISTER_COMMAND, Support.SUPPORTED));
+
+    // Read the installed plugin/mod version once when the context is created.
+    private final String queQiaoVersion = QueQiao.instance == null ? null : QueQiao.instance.getDescription().getVersion();
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return queQiaoVersion;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。
