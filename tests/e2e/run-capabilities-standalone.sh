@@ -37,7 +37,7 @@ if [[ "$loader" == spigot ]]; then
   mkdir "$work/buildtools"
   (
     cd "$work/buildtools"
-    download https://hub.spigotmc.org/jenkins/job/BuildTools/203/artifact/target/BuildTools.jar BuildTools.jar \
+    download https://github.com/SpigotMC/BuildTools/releases/download/build/b203/BuildTools.jar BuildTools.jar \
       6b3bf3238be93f5fbb34312cf3451e749247689aa1936d705c4531b5533e5a5f
     java -Xmx2G -jar BuildTools.jar --rev "$version"
     python3 - <<'PY'
