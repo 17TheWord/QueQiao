@@ -1,5 +1,5 @@
 <div align="right">
-🌍<a href="https://github.com/17TheWord/QueQiao/blob/main/README.md">中文</a> / English
+🌍<a href="./README.md">中文</a> / English
 </div>
 
 <p align="center">
@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/17TheWord/QueQiao/blob/main/LICENSE">
+  <a href="./LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license">
   </a>
   <a href="https://github.com/17TheWord/QueQiao/releases">
@@ -25,28 +25,25 @@
 
 <p align="center">
   <a href="https://www.spigotmc.org">
-    <img src="https://img.shields.io/badge/SpigotMC-1.12.2--latest-blue?logo=data:image/png;base64,..." alt="spigotmc"/>
+    <img src="https://img.shields.io/badge/SpigotMC-26.1-blue" alt="SpigotMC">
   </a>
   <a href="https://docs.papermc.io/paper">
-    <img src="https://img.shields.io/badge/PaperMC-1.17.1--latest-blue?logo=data:image/png;base64,..." alt="velocity">
-  </a>
-  <a href="https://docs.papermc.io/folia">
-    <img src="https://img.shields.io/badge/Folia-1.21.4--latest-blue?logo=data:image/png;base64,..." alt="velocity">
+    <img src="https://img.shields.io/badge/PaperMC-26.1.1%20%2F%2026.3-blue" alt="PaperMC">
   </a>
   <a href="https://papermc.io/software/velocity">
-    <img src="https://img.shields.io/badge/Velocity-3.3.0-blue?logo=data:image/png;base64,..." alt="velocity">
+    <img src="https://img.shields.io/badge/Velocity-4.1.1-blue" alt="Velocity">
   </a>
 </p>
 
 <p align="center">
   <a href="https://files.minecraftforge.net">
-    <img src="https://img.shields.io/badge/Forge-1.7.10--1.21-blue?logo=data:image/png;base64,..." alt="forge">
+    <img src="https://img.shields.io/badge/Forge-26.1-blue" alt="Forge">
   </a>
   <a href="https://fabricmc.net">
-    <img src="https://img.shields.io/badge/Fabric-1.16.5--1.21.8-blue?logo=data:image/png;base64,..." alt="fabric">
+    <img src="https://img.shields.io/badge/Fabric-26.1%20%2F%2026.3-blue" alt="Fabric">
   </a>
   <a href="https://neoforged.net/">
-    <img src="https://img.shields.io/badge/NeoForge-1.21.1-blue?logo=data:image/png;base64,..." alt="fabric">
+    <img src="https://img.shields.io/badge/NeoForge-26.1-blue" alt="NeoForge">
   </a>
 </p>
 
@@ -62,60 +59,17 @@
 
 ## Introduction
 
-- Distributes **player events** from the server in `JSON` format via `WebSocket`
-    - Implemented [`Events`](https://queqiao-docs.pages.dev/events/v2/):
-        - [`Player Chat`](https://queqiao-docs.pages.dev/events/v2/message/player-chat-event.html)
-        - [`Player Command`](https://queqiao-docs.pages.dev/events/v2/message/player-command-event.html)
-        - [`Player Death`](https://queqiao-docs.pages.dev/events/v2/notice/player-death-event.html)
-        - [`Player Join`](https://queqiao-docs.pages.dev/events/v2/notice/player-join-event.html)
-        - [`Player Quit`](https://queqiao-docs.pages.dev/events/v2/notice/player-quit-event.html)
-        - [`Player Advancement (Achievement)`](https://queqiao-docs.pages.dev/events/v2/notice/player-achievement-event.html)
-- Receives `JSON` messages via `WebSocket` and forwards to in-game players
-    - Implemented [APIs](https://queqiao-docs.pages.dev/api/v2/):
-        - [`Broadcast`](https://queqiao-docs.pages.dev/api/v2/broadcast.html)
-        - [`Private Message`](https://queqiao-docs.pages.dev/api/v2/private-message.html)
-        - [`Title & SubTitle`](https://queqiao-docs.pages.dev/api/v2/title.html)
-        - [`Action Bar`](https://queqiao-docs.pages.dev/api/v2/action-bar.html)
-        - [`Rcon Command`](https://queqiao-docs.pages.dev/api/v2/rcon-command.html)
+QueQiao sends [player events](https://queqiao-docs.pages.dev/events/v2/) as JSON over WebSocket and lets you [send messages](https://queqiao-docs.pages.dev/api/v2/) to players in-game.
+
+The `26-dev` branch targets Minecraft 26.x and includes Velocity 4.1.1 for proxy servers.
+Available features vary by platform. Check the supported versions on the download page.
 
 ## Documentation & Downloads
 
-- Visit the [QueQiao Document](https://queqiao-docs.pages.dev/) for detailed documentation
-- [![`Modrinth`](./assets/modrinth.svg)](https://modrinth.com/plugin/queqiao)
-- [![`CurseForge`](./assets/curseforge.svg)](https://www.curseforge.com/minecraft/mc-mods/queqiao)
+- [Quick start](https://queqiao-docs.pages.dev/deploy/) · [Configuration](https://queqiao-docs.pages.dev/config/) · [Integration projects](https://queqiao-docs.pages.dev/integration/) · [Local build](https://queqiao-docs.pages.dev/development/standard-dev/) · [Development docs](https://github.com/17TheWord/queqiao-docs/tree/dev/docs)
+- [GitHub Releases](https://github.com/17TheWord/QueQiao/releases) · [Changelog](./CHANGELOG.md)
 
 > Can't find a suitable Mod/Plugin version? Feel free to submit an [Issue](https://github.com/17TheWord/QueQiao/issues/new?template=version_feature.yml)
-
-## Quick Start
-
-1. Install the corresponding server `plugin/mod`
-2. Configure `websocket_server` in `config.yml`:
-    - `enable: true` # Enable WebSocket server
-    - `host: "127.0.0.1"` # WebSocket Server address
-    - `port: 8080` # WebSocket Server port
-3. Start the server and wait for `WebSocket Server` to initialize
-4. Use [`ApiFox`](https://apifox.com/) or other API testing tools, or connect with [Integration](#integration-projects) projects
-    - Configure global `Request Header`:
-      ```json5
-      {
-        // Required: server name, must match 'server_name' in config.yml
-        "x-self-name": "TestServer",
-        // Optional: auth token, must match 'access_token' in config.yml (omit if empty)
-        "Authorization": "Bearer 123"
-      }
-      ```
-5. Launch the game and join the server
-6. Refer to the [API Documentation](https://queqiao-docs.pages.dev/api/v2/) to send messages or listen to player events.
-
-## Integration Projects
-
-- [`@17TheWord/nonebot-adapter-minecraft`](https://github.com/17TheWord/nonebot-adapter-minecraft): `NoneBot2` adapter
-- [`@17TheWord/nonebot-plugin-mcqq`](https://github.com/17TheWord/nonebot-plugin-mcqq): `NoneBot2` plugin
-- [`@CikeyQi/mc-plugin`](https://github.com/CikeyQi/mc-plugin): `YunZai` plugin
-- [`@Twiyan0/koishi-plugin-minecraft-sync-msg`](https://github.com/Twiyin0/koishi-plugin-minecraft-sync-msg): `Koishi` plugin
-- [`@17TheWord/zerobot-plugin-mcqq`](https://github.com/17TheWord/zerobot-plugin-mcqq): `ZeroBot` plugin
-- [`@kterna/astrbot_plugin_mcqq`](https://github.com/kterna/astrbot_plugin_mcqq): `AstrBot` plugin
-- [`@KroMiose/nekro-agent`](https://github.com/KroMiose/nekro-agent): `AI` agent
 
 ## Related Projects
 
@@ -128,33 +82,6 @@
 ## Community
 
 - [Discord](https://discord.gg/SBUkMYsyf2)
-
-## Local Build
-
-This repository is a **multi-version** project: the `origin` directories (`fabric/origin`, `forge/origin`, …) are the single source of truth for each loader, while directories such as `fabric-26.3` or `forge-26.1` are generated by the build tool.
-
-Therefore **`gradlew` inside a version directory cannot be used right after cloning**: `gradle/wrapper/gradle-wrapper.jar` and `gradle-wrapper.properties` are generated artifacts and do not exist yet, so the script fails before `Gradle` even starts. Generate the version directories first:
-
-```bash
-./init.sh    # Linux / macOS
-```
-
-```powershell
-./init.ps1   # Windows
-```
-
-The script invokes [`ModMultiVersionTool`](https://github.com/kitUIN/ModMultiVersionTool) and expands the `origin` sources plus the `Gradle Wrapper` into every version directory. Only `gradlew`, `gradlew.bat` and `support_version.txt` (the generator inputs) are committed; every other file is generated.
-
-Then build:
-
-```bash
-cd fabric/fabric-26.3
-./gradlew build    # Windows: gradlew.bat build
-```
-
-The artifact is written to `QueQiao-jar/<version>/`.
-
-> Edit the `origin` directory and re-run `init.sh` / `init.ps1` instead of editing generated version directories. CI also runs `init.sh` before building.
 
 ## Special Thanks
 
@@ -174,4 +101,4 @@ The artifact is written to `QueQiao-jar/<version>/`.
 
 ## License
 
-This project is licensed under the [MIT](https://github.com/17TheWord/QueQiao/blob/main/LICENSE) license.
+This project is licensed under the [MIT](./LICENSE) license.
