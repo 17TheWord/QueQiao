@@ -1,4 +1,4 @@
-name: Core candidate compatibility (26)
+name: Core candidate compatibility
 on:
   push:
     branches: [26-dev]
