@@ -67,9 +67,14 @@ jobs:
           chmod 777 matrix.sh
           ./matrix.sh -path "spigot","forge","neoforge","fabric","paper","velocity" -loader "${{ github.event.inputs.target_loader || 'all' }}" -version "${{ github.event.inputs.target_version || 'all' }}"
 
+  candidate:
+    uses: ./.github/workflows/core-candidate.yml
+    permissions:
+      contents: read
+
   build:
     runs-on: ubuntu-latest
-    needs: generate-matrix
+    needs: [generate-matrix, candidate]
     strategy:
       # 发布矩阵必须跑完：默认 fail-fast 会在第一个目标失败时取消其余 job，
       # 结果就是「只看到一个错误、其余无结果」，排查和补发都没法做。
@@ -77,6 +82,20 @@ jobs:
       matrix: ${{ fromJson(needs.generate-matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        if: needs.candidate.outputs.version != ''
+        with:
+          name: core-candidate
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/${{ needs.candidate.outputs.version }}/
+      - name: Select candidate dependency
+        if: needs.candidate.outputs.version != ''
+        env:
+          CORE_VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/"$CORE_VERSION"/core-*.jar
+          mkdir -p ~/.gradle/init.d
+          printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
 
       - name: Chose JDK 21
         uses: actions/setup-java@v5

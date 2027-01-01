@@ -1,7 +1,7 @@
 name: Core 0.8.3 high platform capability integration
 on:
   push:
-    branches: [test/26-core-0.8.3-dev-preview]
+    branches: [26-dev, integration/26-core-0.8.3-dev]
   workflow_dispatch:
 
 permissions:
@@ -13,28 +13,13 @@ concurrency:
 
 jobs:
   candidate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          repository: 17TheWord/queqiao-core
-          ref: 68d92f4d433fc2c5a51c3df294e6c921eccebc6e
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build pinned Core candidate
-        run: |
-          test "$(git rev-parse HEAD)" = "68d92f4d433fc2c5a51c3df294e6c921eccebc6e"
-          ./gradlew publishToMavenLocal -PprojectVersion=0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e -PsigningRequired=false --console=plain
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e/core-*.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e/
-          if-no-files-found: error
+    uses: ./.github/workflows/core-candidate.yml
+
   targets:
+    needs: candidate
+    if: needs.candidate.outputs.version != ''
+    env:
+      CORE_VERSION: ${{ needs.candidate.outputs.version }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -42,7 +27,7 @@ jobs:
       - uses: actions/checkout@v6
       - id: plan
         run: |
-          test "$(tr -d '\r\n' < tool_version.txt)" = "0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e"
+          test "$(tr -d '\r\n' < tool_version.txt)" = "$CORE_VERSION"
           python3 - <<'PY_MATRIX'
           import json, os
           from pathlib import Path
@@ -60,6 +45,8 @@ jobs:
 
   verify:
     needs: [targets, candidate]
+    env:
+      CORE_VERSION: ${{ needs.candidate.outputs.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -75,10 +62,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e/
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/${{ env.CORE_VERSION }}/
       - name: Select candidate dependency
         run: |
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e/core-*.jar
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/${{ env.CORE_VERSION }}/core-*.jar
           mkdir -p ~/.gradle/init.d
           printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
       - run: bash init.sh
