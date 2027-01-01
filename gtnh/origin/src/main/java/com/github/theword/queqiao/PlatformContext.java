@@ -3,6 +3,7 @@ package com.github.theword.queqiao;
 import com.github.theword.queqiao.utils.ForgeTool;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.ServerPerformance;
@@ -10,8 +11,10 @@ import io.github.theword.queqiao.core.event.model.TpsInformation;
 import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.Packet;
@@ -24,7 +27,9 @@ import net.minecraft.util.IChatComponent;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.Collection;
@@ -41,7 +46,38 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * <p>线程契约：core 可能从 WebSocket 工作线程直接调用这里的方法，
  * 命令执行与世界/性能查询由服务端线程完成。
  */
-public class PlatformContext extends AbstractPlatformContext<MinecraftServer, IChatComponent, EntityPlayerMP> {
+public class PlatformContext extends AbstractPlatformContext<MinecraftServer, IChatComponent, EntityPlayerMP>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    // 仅声明平台原语。别名、get_status、RCON 和配置开关由 Core 解析。
+    private static final Map<String, Support> API_SUPPORT;
+
+    static {
+        Map<String, Support> apis = new LinkedHashMap<>();
+        apis.put(Api.BROADCAST, Support.SUPPORTED);
+        apis.put(Api.SEND_PRIVATE_MSG, Support.SUPPORTED);
+        // 1.7.10 仅通过 S02PacketChat 降级，不能显示原生标题或动作栏。
+        apis.put(Api.SEND_TITLE, Support.UNSUPPORTED);
+        apis.put(Api.SEND_ACTIONBAR, Support.UNSUPPORTED);
+        apis.put(Api.SEND_COMMAND, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER_LIST, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD_LIST, Support.SUPPORTED);
+        apis.put(Api.REGISTER_COMMAND, Support.SUPPORTED);
+        apis.put(Api.UNREGISTER_COMMAND, Support.SUPPORTED);
+        API_SUPPORT = Collections.unmodifiableMap(apis);
+    }
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return Tags.VERSION;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。
