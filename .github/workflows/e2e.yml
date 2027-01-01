@@ -134,19 +134,38 @@ jobs:
           echo "matrix=[$ITEMS]" >> $GITHUB_OUTPUT
           echo "共 $(echo "$ITEMS" | grep -o 'target' | wc -l) 个目标：[$ITEMS]"
 
+  candidate:
+    uses: ./.github/workflows/core-candidate.yml
+    permissions:
+      contents: read
+
   e2e:
-    needs: plan
+    needs: [plan, candidate]
     runs-on: ubuntu-26.04
     timeout-minutes: 35
 
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 8
       matrix:
         include: ${{ fromJson(needs.plan.outputs.matrix) }}
 
     steps:
       - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        if: needs.candidate.outputs.version != ''
+        with:
+          name: core-candidate
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/${{ needs.candidate.outputs.version }}/
+      - name: Select candidate dependency
+        if: needs.candidate.outputs.version != ''
+        env:
+          CORE_VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/"$CORE_VERSION"/core-*.jar
+          mkdir -p ~/.gradle/init.d
+          printf '%s\n' "gradle.beforeProject { project -> project.repositories.mavenLocal() }" > ~/.gradle/init.d/core-candidate.gradle
 
       - name: Chose JDK ${{ matrix.java }}
         uses: actions/setup-java@v5

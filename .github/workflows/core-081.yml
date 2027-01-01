@@ -1,7 +1,7 @@
 name: Core 0.8.3 legacy candidate compatibility
 on:
   push:
-    branches: [test/legacy-core-0.8.3-dev-preview]
+    branches: [dev, integration/legacy-core-0.8.3-dev]
   workflow_dispatch:
 
 permissions:
@@ -11,41 +11,18 @@ concurrency:
   group: compatibility-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CORE_SHA: 68d92f4d433fc2c5a51c3df294e6c921eccebc6e
-  CORE_VERSION: 0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e
-
 jobs:
   candidate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          repository: 17TheWord/queqiao-core
-          ref: ${{ env.CORE_SHA }}
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build pinned Core candidate
-        run: |
-          test "$(git rev-parse HEAD)" = "$CORE_SHA"
-          test "$CORE_VERSION" = "0.8.3-candidate-$CORE_SHA"
-          ./gradlew publishToMavenLocal -PprojectVersion=${{ env.CORE_VERSION }} -PsigningRequired=false --console=plain
-          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/${{ env.CORE_VERSION }}/core-*.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: core-candidate
-          path: ~/.m2/repository/io/github/17theword/queqiao/core/${{ env.CORE_VERSION }}/
-          if-no-files-found: error
+    uses: ./.github/workflows/core-candidate.yml
 
   verify:
     needs: candidate
+    if: needs.candidate.outputs.version != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       QQ_CAPABILITIES: '1'
+      CORE_VERSION: ${{ needs.candidate.outputs.version }}
     strategy:
       fail-fast: false
       matrix:

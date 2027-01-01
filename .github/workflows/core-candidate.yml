@@ -1,0 +1,61 @@
+name: Prepare Core candidate
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: Candidate version, or empty for a released Maven dependency
+        value: ${{ jobs.prepare.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Detect pinned Core candidate
+        id: version
+        shell: bash
+        run: |
+          version=$(tr -d '\r\n' < tool_version.txt)
+          if [[ "$version" == *-candidate-* ]]; then
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-candidate-([0-9a-f]{40})$ ]]
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "sha=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v6
+        if: steps.version.outputs.version != ''
+        with:
+          repository: 17TheWord/queqiao-core
+          ref: ${{ steps.version.outputs.sha }}
+          path: core-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        if: steps.version.outputs.version != ''
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.version != ''
+      - name: Build pinned Core candidate
+        if: steps.version.outputs.version != ''
+        working-directory: core-source
+        env:
+          CORE_SHA: ${{ steps.version.outputs.sha }}
+          CORE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CORE_SHA"
+          ./gradlew publishToMavenLocal -PprojectVersion="$CORE_VERSION" -PsigningRequired=false --console=plain
+          sha256sum ~/.m2/repository/io/github/17theword/queqiao/core/"$CORE_VERSION"/core-*.jar
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.version != ''
+        with:
+          name: core-candidate
+          path: ~/.m2/repository/io/github/17theword/queqiao/core/${{ steps.version.outputs.version }}/
+          if-no-files-found: error
