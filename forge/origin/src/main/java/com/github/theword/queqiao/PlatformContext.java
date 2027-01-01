@@ -64,7 +64,7 @@ public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Co
             Map.entry(Api.UNREGISTER_COMMAND, Support.SUPPORTED));
 
     // Read the installed plugin/mod version once when the context is created.
-    private final String queQiaoVersion = ModList.get().getModContainerById(BaseConstant.MOD_ID)
+    private final String queQiaoVersion = ModList.getModContainerById(BaseConstant.MOD_ID)
             .map(container -> container.getModInfo().getVersion().toString()).orElse(null);
 
     @Override
