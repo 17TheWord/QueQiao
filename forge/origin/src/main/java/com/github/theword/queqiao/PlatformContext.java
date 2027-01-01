@@ -4,6 +4,8 @@ import com.github.theword.queqiao.utils.ForgeTool;
 import com.google.gson.JsonElement;
 import com.github.theword.queqiao.command.CommandExecutor;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
+import io.github.theword.queqiao.core.constant.BaseConstant;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
@@ -11,10 +13,13 @@ import io.github.theword.queqiao.core.event.model.ServerPerformance;
 import io.github.theword.queqiao.core.event.model.TpsInformation;
 import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.fml.ModList;
 
 // IF > forge-1.16.5
 //import net.minecraft.network.chat.Component;
@@ -48,7 +53,10 @@ import net.minecraft.server.MinecraftServer;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.Locale;
@@ -66,7 +74,40 @@ import java.util.UUID;
  * <p>组件与玩家类型在不同 MC 版本下不同，因此对外使用 {@link Object}，
  * 内部按版本分支转型。
  */
-public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Object, Object> {
+public class PlatformContext extends AbstractPlatformContext<MinecraftServer, Object, Object>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    // 仅声明平台原语。别名、get_status、RCON 和配置开关由 Core 解析。
+    private static final Map<String, Support> API_SUPPORT;
+
+    static {
+        Map<String, Support> apis = new LinkedHashMap<>();
+        apis.put(Api.BROADCAST, Support.SUPPORTED);
+        apis.put(Api.SEND_PRIVATE_MSG, Support.SUPPORTED);
+        apis.put(Api.SEND_TITLE, Support.SUPPORTED);
+        apis.put(Api.SEND_ACTIONBAR, Support.SUPPORTED);
+        apis.put(Api.SEND_COMMAND, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER_LIST, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD_LIST, Support.SUPPORTED);
+        apis.put(Api.REGISTER_COMMAND, Support.SUPPORTED);
+        apis.put(Api.UNREGISTER_COMMAND, Support.SUPPORTED);
+        API_SUPPORT = Collections.unmodifiableMap(apis);
+    }
+
+    private final String queQiaoVersion = ModList.get().getModContainerById(BaseConstant.MOD_ID)
+            .map(mod -> mod.getModInfo().getVersion().toString()).orElse(null);
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return queQiaoVersion;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。
