@@ -2,6 +2,8 @@
 
 本体基线 `89760dc8d1ec0b1ad8850c5ef24e4910fb4a3974`，分支 `feature/legacy-core-0.8.3-capabilities`。本体版本仍由 `version.txt` 提供，当前为 `0.6.1-beta.1`。Core dev 固定在 [68d92f4](https://github.com/17TheWord/queqiao-core/commit/68d92f4d433fc2c5a51c3df294e6c921eccebc6e)，坐标为 `io.github.17theword.queqiao:core:0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e`。任务所列 [53072760118](https://github.com/17TheWord/queqiao-core/actions/runs/53072760118) 是 Core 基线 CI。本体候选的编译、产物和实服结果以接收后的新运行记录为准。
 
+提交身份统一后的 Core dev SHA 为 `601bdc11051e5bd2b63dc3d71f4a4c01c85792e6`，当前 `tool_version.txt` 使用该提交构建候选。上文 SHA 与旧 CI 保留为原始验证证据。
+
 ## 兼容矩阵
 
 下表依据各平台 `origin` 的 PlatformContext、命令注册器和事件入口。每行只选一个现有最低目标。S 表示 supported，U 表示 unsupported，? 表示 unknown。消息列依次为广播、私聊、标题、动作栏。玩家和世界列分别包含单项与列表。动态列包含注册和注销。控制台列指原生 `send_command` 的实现能力。表内是通知预期，尚未据此判定真服通过。
