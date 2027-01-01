@@ -194,6 +194,10 @@ fi
 cd "$ROOT/tests/e2e" || exit 67
 [[ -d node_modules ]] || npm i --no-audit --no-fund > /dev/null 2>&1
 
+if [[ "${QQ_CAPABILITIES:-0}" == 1 && "$SKIP_SERVER" == 0 ]]; then
+  node capabilities.js "$LOADER_NAME" "$WS_PORT" || exit 1
+fi
+
 echo "→ 执行 e2e 验证"
 if [[ "$LEGACY_COMPLETION" -eq 1 ]]; then
   node legacy-completion.js "$MC_VERSION" "$MC_PORT" "$WS_PORT"

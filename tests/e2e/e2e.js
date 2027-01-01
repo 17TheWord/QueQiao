@@ -153,7 +153,7 @@ async function testApi(ws) {
 
   try {
     const r = await api(ws, 'send_command', { command: 'say e2e' });
-    record('send_command', r.code === 200 || r.code === 503, `code=${r.code}（503=平台未实现）`, true);
+    record('send_command', r.code === 200 || r.code === 503, `code=${r.code}（503 可能来自配置关闭或平台不支持）`, true);
   } catch (e) { record('send_command', false, e.message); }
 }
 
@@ -326,6 +326,8 @@ async function testEvents(ws) {
   ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw.toString()); } catch { return; }
+    // 连接通知可与首个响应交错，不参与玩家事件匹配。
+    if (m.post_type === 'notice' && m.sub_type === 'server_capabilities') return;
     if (m.post_type === 'response' && m.echo && pending.has(m.echo)) {
       const p = pending.get(m.echo);
       clearTimeout(p.timer);
