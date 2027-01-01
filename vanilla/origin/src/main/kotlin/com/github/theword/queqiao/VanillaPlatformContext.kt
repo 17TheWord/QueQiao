@@ -4,16 +4,20 @@ import com.github.theword.queqiao.utils.JsonComponentText
 import com.github.theword.queqiao.utils.RconMessageSender
 import com.google.gson.JsonElement
 import io.github.theword.queqiao.core.constant.BaseConstant
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api
 import io.github.theword.queqiao.core.constant.ServerTypeConstant
 import io.github.theword.queqiao.core.event.model.PlayerModel
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider.Support
 import io.github.theword.queqiao.core.platform.PlatformResult
 import io.github.theword.queqiao.core.platform.PlatformResultCode
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime
-import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
 /**
  * 独立端平台上下文。
@@ -21,7 +25,27 @@ import java.util.UUID
  * <p>独立端没有服务端对象和在线玩家，平台能力只保留：
  * 元数据、数据目录、RCON 消息发送。
  */
-class VanillaPlatformContext : AbstractPlatformContext<Any?, String, String>(null) {
+class VanillaPlatformContext : AbstractPlatformContext<Any?, String, String>(null),
+    PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    // 消息通过 RCON 实现，声明不探测连接。私聊替换为自定义路由后 Core 对外报告 unknown。
+    private val apiSupport = java.util.Collections.unmodifiableMap(mapOf(
+        Api.BROADCAST to Support.SUPPORTED,
+        Api.SEND_PRIVATE_MSG to Support.UNSUPPORTED,
+        Api.SEND_TITLE to Support.SUPPORTED,
+        Api.SEND_ACTIONBAR to Support.SUPPORTED,
+        Api.SEND_COMMAND to Support.UNSUPPORTED,
+        Api.GET_PLAYER to Support.UNSUPPORTED,
+        Api.GET_PLAYER_LIST to Support.UNSUPPORTED,
+        Api.GET_WORLD to Support.UNSUPPORTED,
+        Api.GET_WORLD_LIST to Support.UNSUPPORTED,
+        Api.REGISTER_COMMAND to Support.UNSUPPORTED,
+        Api.UNREGISTER_COMMAND to Support.UNSUPPORTED
+    ))
+
+    override fun platformApiSupport(): Map<String, Support> = apiSupport
+
+    override fun getQueQiaoVersion(): String? = QueQiao::class.java.`package`?.implementationVersion
 
     private val logger = LoggerFactory.getLogger(BaseConstant.MODULE_NAME)
 

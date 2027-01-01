@@ -55,6 +55,7 @@ shadowJar {
     destinationDirectory.set(file("../../QueQiao-jar/${version}"))
     manifest {
         attributes(
+                'Implementation-Version': mod_version,
                 'Main-Class': 'com.github.theword.queqiao.QueQiao' // 替换为你的主类路径
         )
     }
