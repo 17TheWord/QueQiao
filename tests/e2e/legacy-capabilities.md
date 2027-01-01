@@ -53,7 +53,7 @@
 17 接收后推送该分支，触发 [既有 candidate 工作流](../../.github/workflows/core-081.yml)。也可在支持手动触发的仓库选择同一分支。一次正常推送无需重复手动运行。该工作流只有 contents: read 权限，不触发正式 Maven、插件或模组发布。
 
 1. candidate 检出指定 Core SHA，核对 HEAD，在 JDK 21 执行 `./gradlew publishToMavenLocal -PprojectVersion="$CORE_VERSION" -PsigningRequired=false --console=plain`。仅上传这个 Maven 版本目录作临时依赖。检查上下游的 core-*.jar 校验值一致。
-2. 十个 verify 作业分别检查 tool_version.txt 与目标目录，下载到同一 ~/.m2 坐标，Gradle 初始化脚本添加 mavenLocal()。执行 `bash init.sh`，随后在目标目录执行 `bash gradlew build --console=plain`。每格单独校验成品中合并或嵌套的 Core 版本资源。四个仅构建目标还核对 plugin.yml 或 velocity-plugin.json 中的本体版本。
+2. 候选 verify 和独立真服 E2E 矩阵均设为 `max-parallel: 1`。每个矩阵内一次只运行一个目标，工作流之间不共用锁。请勿同时触发两套工作流或在低内存服务器并行启动游戏服和 Gradle。十个 verify 作业依次检查 tool_version.txt 与目标目录，下载到同一 ~/.m2 坐标，Gradle 初始化脚本添加 mavenLocal()。执行 `bash init.sh`，随后在目标目录执行 `bash gradlew build --console=plain`。每格单独校验成品中合并或嵌套的 Core 版本资源。四个仅构建目标还核对 plugin.yml 或 velocity-plugin.json 中的本体版本。
 3. 玩家和旧服作业设置 `QQ_CAPABILITIES=1`，由 run.sh 启服后运行 capabilities.js。验证通知字段、与 get_status 一致的服务端元数据、两个软件版本、主名及别名、send_msg 调用、关闭开关与响应码。随后继续原玩家收发或旧服补全测试。旧服单独启用 command.enable 以执行 OP、撤销 OP 和带引号的参数补全检查，仅限新建回环测试服。
 4. 对端作业先跑 Node 小测试，再以独立临时目录两次启动 Vanilla 成品。正向检查缺令牌、错误令牌、错误名称、自连来源被 1008 拒绝且没有帧。反向检查三个请求头、升级前 401、接受和断开重连。正反向各验新连接一次通知且旧连接无重复，另测总开关关闭。启用原生命令开关时 Vanilla 仍为 unsupported，命令、世界和注册调用预期 503。私聊和空玩家列表保留旧语义。
 5. 失败先看具体目标及步骤，服端日志见 server-log-* 工件。不要把模拟通过计作真实候选通过。若成品缺失 Core 资源，先检查 Shadow、重映射或 Jar-in-Jar 产物，不能用本体版本填补。
