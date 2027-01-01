@@ -1,7 +1,7 @@
-name: Core 0.8.3 high platform capability integration
+name: Core candidate compatibility (26)
 on:
   push:
-    branches: [26-dev, integration/26-core-0.8.3-dev]
+    branches: [26-dev]
   workflow_dispatch:
 
 permissions:
