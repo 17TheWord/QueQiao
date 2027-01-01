@@ -1,7 +1,7 @@
 name: Core 0.8.3 high platform capability integration
 on:
   push:
-    branches: [test/26-core-0.8.3-capabilities-retry]
+    branches: [test/26-core-0.8.3-dev-preview]
   workflow_dispatch:
 
 permissions:
@@ -46,8 +46,10 @@ jobs:
           python3 - <<'PY_MATRIX'
           import json, os
           from pathlib import Path
-          # Only failed targets from run 53079828769.
-          targets = {"forge": "26.1", "spigot": "26.1"}
+          targets = {
+              "fabric": "26.3", "forge": "26.1", "neoforge": "26.1",
+              "paper": "26.3", "spigot": "26.1", "velocity": "4.1.1"
+          }
           config = []
           for loader, version in targets.items():
               assert Path(f"{loader}/{loader}-{version}").is_dir()
