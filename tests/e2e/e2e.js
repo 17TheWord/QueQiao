@@ -10,6 +10,8 @@
  */
 
 const WebSocket = require('ws');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -22,6 +24,8 @@ const MC_PORT = parseInt(arg('mc-port', '25565'), 10);
 const MC_VERSION = arg('version', '26.1');
 const SERVER_NAME = arg('server-name', 'Server');
 const ORIGIN = arg('origin', 'e2e');
+const coreVersion = readFileSync(join(__dirname, '../../tool_version.txt'), 'utf8').trim();
+const bodyVersion = readFileSync(join(__dirname, '../../version.txt'), 'utf8').trim();
 
 const results = [];
 let seq = 0;
@@ -323,6 +327,9 @@ async function testEvents(ws) {
     await sleep(2500);
     const chatEvt = events.find((e) => JSON.stringify(e).includes('e2e-chat-probe'));
     record('player_chat 事件推送', !!chatEvt, chatEvt ? `post_type=${chatEvt.post_type}` : '未捕获');
+    record('玩家事件携带实际 Core 和鹊桥版本',
+      [joinEvt, chatEvt].every(e => e && e.core_version === coreVersion && e.queqiao_version === bodyVersion),
+      `core=${joinEvt?.core_version}, queqiao=${joinEvt?.queqiao_version}`);
 
     // 回调命令：既要收到 player_callback（带 token + 玩家快照），也要确认 queqiao 前缀
     // 没有被通用命令拦截过滤掉——后续动态命令依赖的就是这条 player_command 广播

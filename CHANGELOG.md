@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 普通 V2 事件同步提供 Core 与鹊桥本体版本字段，保持现有事件结构。
 - WebSocket 新连接可收到 [`server_capabilities`](https://github.com/17TheWord/queqiao-docs/blob/dev/docs/events/v2/notice/server-capabilities.md)，查看 API 支持情况、运行状态及 Core 和鹊桥版本。
 - 适配 Paper 26.3。
 
