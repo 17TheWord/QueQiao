@@ -1,7 +1,7 @@
-name: Core 0.8.3 legacy candidate compatibility
+name: Core candidate compatibility (legacy)
 on:
   push:
-    branches: [dev, integration/legacy-core-0.8.3-dev]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:

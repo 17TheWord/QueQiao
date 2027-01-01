@@ -2,7 +2,7 @@
 
 本体基线 `89760dc8d1ec0b1ad8850c5ef24e4910fb4a3974`，分支 `feature/legacy-core-0.8.3-capabilities`。本体版本仍由 `version.txt` 提供，当前为 `0.6.1-beta.1`。Core dev 固定在 [68d92f4](https://github.com/17TheWord/queqiao-core/commit/68d92f4d433fc2c5a51c3df294e6c921eccebc6e)，坐标为 `io.github.17theword.queqiao:core:0.8.3-candidate-68d92f4d433fc2c5a51c3df294e6c921eccebc6e`。任务所列 [53072760118](https://github.com/17TheWord/queqiao-core/actions/runs/53072760118) 是 Core 基线 CI。本体候选的编译、产物和实服结果以接收后的新运行记录为准。
 
-提交身份统一后的 Core dev SHA 为 `601bdc11051e5bd2b63dc3d71f4a4c01c85792e6`，当前 `tool_version.txt` 使用该提交构建候选。上文 SHA 与旧 CI 保留为原始验证证据。
+当前 `tool_version.txt` 固定 Core dev SHA `628886ec9a9b6a22ea6f9898af907f0a19b3906e`。提交身份统一后的 `601bdc11051e5bd2b63dc3d71f4a4c01c85792e6` 以及上文 SHA 和旧 CI 保留为历史验证证据。
 
 ## 兼容矩阵
 
