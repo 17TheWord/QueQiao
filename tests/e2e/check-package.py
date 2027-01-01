@@ -35,7 +35,15 @@ def check_plugin_version(archive, loader):
 
 
 expected = Path('tool_version.txt').read_text().strip()
-artifacts = list(Path('QueQiao-jar').glob('*/*.jar'))
+if sys.argv[1] == 'gtnh':
+    # GTNH writes a dev-preshadow jar alongside the reobfuscated distribution.
+    version = Path('version.txt').read_text().strip()
+    distribution = Path('QueQiao-jar') / version / f'QueQiao-forge+1.7.10-{version}.jar'
+    if not distribution.is_file():
+        raise SystemExit(f'Missing GTNH distribution: {distribution}')
+    artifacts = [distribution]
+else:
+    artifacts = list(Path('QueQiao-jar').glob('*/*.jar'))
 if not artifacts:
     raise SystemExit('Missing candidate jar')
 for artifact in artifacts:

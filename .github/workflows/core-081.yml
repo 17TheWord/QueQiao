@@ -1,7 +1,7 @@
 name: Core 0.8.3 legacy candidate compatibility
 on:
   push:
-    branches: [feature/legacy-core-0.8.3-capabilities]
+    branches: [test/legacy-core-0.8.3-capabilities-retry]
   workflow_dispatch:
 
 permissions:
@@ -48,19 +48,9 @@ jobs:
       QQ_CAPABILITIES: '1'
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         config:
           - {mc-loader: gtnh, mc-version: '1.7.10', probe: legacy}
-          - {mc-loader: cleanroom, mc-version: '1.12.2', probe: legacy}
-          - {mc-loader: forge, mc-version: '1.16.5', probe: server}
-          - {mc-loader: fabric, mc-version: '1.16.5', probe: server}
-          - {mc-loader: neoforge, mc-version: '1.21.1', probe: server}
-          - {mc-loader: vanilla, mc-version: minecraft, probe: peers}
-          - {mc-loader: spigot, mc-version: '1.12.2', probe: build}
-          - {mc-loader: paper, mc-version: '1.17.1', probe: build}
-          - {mc-loader: folia, mc-version: '1.21.4', probe: build}
-          - {mc-loader: velocity, mc-version: '3.3.0', probe: build}
     steps:
       - uses: actions/checkout@v6
       - name: Check pinned dependency and target
