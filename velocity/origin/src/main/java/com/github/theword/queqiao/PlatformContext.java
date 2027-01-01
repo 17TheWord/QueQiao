@@ -3,11 +3,14 @@ package com.github.theword.queqiao;
 import com.github.theword.queqiao.utils.VelocityTool;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -18,7 +21,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.UUID;
@@ -30,7 +35,37 @@ import java.util.concurrent.TimeoutException;
 /**
  * Velocity 平台上下文：core 与 Velocity 代理之间的唯一接入点。
  */
-public class PlatformContext extends AbstractPlatformContext<ProxyServer, Component, Player> {
+public class PlatformContext extends AbstractPlatformContext<ProxyServer, Component, Player>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    // 仅声明平台原语。别名、get_status、RCON 和配置开关由 Core 解析。
+    private static final Map<String, Support> API_SUPPORT;
+
+    static {
+        Map<String, Support> apis = new LinkedHashMap<>();
+        apis.put(Api.BROADCAST, Support.SUPPORTED);
+        apis.put(Api.SEND_PRIVATE_MSG, Support.SUPPORTED);
+        apis.put(Api.SEND_TITLE, Support.SUPPORTED);
+        apis.put(Api.SEND_ACTIONBAR, Support.SUPPORTED);
+        apis.put(Api.SEND_COMMAND, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER_LIST, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD, Support.UNSUPPORTED);
+        apis.put(Api.GET_WORLD_LIST, Support.UNSUPPORTED);
+        apis.put(Api.REGISTER_COMMAND, Support.SUPPORTED);
+        apis.put(Api.UNREGISTER_COMMAND, Support.SUPPORTED);
+        API_SUPPORT = Collections.unmodifiableMap(apis);
+    }
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return BuildConstants.VERSION;
+    }
 
     /**
      * 由 {@link QueQiao} 在 Runtime 创建后回填，用于读取消息前缀。
