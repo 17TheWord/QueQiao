@@ -3,13 +3,16 @@ package com.github.theword.queqiao;
 import com.github.theword.queqiao.utils.FoliaTool;
 import com.google.gson.JsonElement;
 import io.github.theword.queqiao.core.command.dynamic.DynamicCommandDefinition;
+import io.github.theword.queqiao.core.constant.ProtocolConstants.Api;
 import io.github.theword.queqiao.core.constant.ServerTypeConstant;
 import io.github.theword.queqiao.core.event.model.PlayerModel;
 import io.github.theword.queqiao.core.event.model.TranslateModel;
 import io.github.theword.queqiao.core.event.model.WorldModel;
 import io.github.theword.queqiao.core.platform.AbstractPlatformContext;
+import io.github.theword.queqiao.core.platform.PlatformCapabilityProvider;
 import io.github.theword.queqiao.core.platform.PlatformResult;
 import io.github.theword.queqiao.core.platform.PlatformResultCode;
+import io.github.theword.queqiao.core.platform.QueQiaoVersionProvider;
 import io.github.theword.queqiao.core.runtime.QueQiaoRuntime;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
@@ -23,7 +26,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.UUID;
@@ -38,7 +43,39 @@ import java.util.function.Supplier;
 /**
  * Folia 平台上下文：core 与 Folia 服务端之间的唯一接入点。
  */
-public class PlatformContext extends AbstractPlatformContext<Server, Component, Player> {
+public class PlatformContext extends AbstractPlatformContext<Server, Component, Player>
+        implements PlatformCapabilityProvider, QueQiaoVersionProvider {
+
+    // 仅声明平台原语。别名、get_status、RCON 和配置开关由 Core 解析。
+    private static final Map<String, Support> API_SUPPORT;
+
+    static {
+        Map<String, Support> apis = new LinkedHashMap<>();
+        apis.put(Api.BROADCAST, Support.SUPPORTED);
+        apis.put(Api.SEND_PRIVATE_MSG, Support.SUPPORTED);
+        apis.put(Api.SEND_TITLE, Support.SUPPORTED);
+        apis.put(Api.SEND_ACTIONBAR, Support.SUPPORTED);
+        apis.put(Api.SEND_COMMAND, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER, Support.SUPPORTED);
+        apis.put(Api.GET_PLAYER_LIST, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD, Support.SUPPORTED);
+        apis.put(Api.GET_WORLD_LIST, Support.SUPPORTED);
+        apis.put(Api.REGISTER_COMMAND, Support.SUPPORTED);
+        apis.put(Api.UNREGISTER_COMMAND, Support.SUPPORTED);
+        API_SUPPORT = Collections.unmodifiableMap(apis);
+    }
+
+    private final String queQiaoVersion = QueQiao.instance.getDescription().getVersion();
+
+    @Override
+    public Map<String, Support> platformApiSupport() {
+        return API_SUPPORT;
+    }
+
+    @Override
+    public String getQueQiaoVersion() {
+        return queQiaoVersion;
+    }
 
     private volatile QueQiaoRuntime runtime;
 
